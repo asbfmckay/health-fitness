@@ -2827,6 +2827,15 @@
   .k-ing-t { flex: 1; min-width: 0; }
   .k-swap { flex: none; width: 30px; height: 28px; border-radius: var(--r-sm); border: 1px solid var(--border);
     background: var(--bg-card); color: var(--text-body); cursor: pointer; font-size: 14px; line-height: 1; }
+  .k-ing-k { font-size: 11.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
+  .k-ing-k::after { content: " cal"; }
+  .k-step { width: 28px; height: 28px; border-radius: 8px; border: 1px solid var(--border-md); background: var(--bg-card); color: var(--text-h); font: 700 15px var(--body-f); cursor: pointer; display: grid; place-items: center; padding: 0; }
+  .k-ing li.out .k-ing-t { text-decoration: line-through; color: var(--text-dim); }
+  .k-ing li.chg .k-ing-t { color: var(--lime-dark, var(--green)); font-weight: 600; }
+  .k-ing-t em { font-style: normal; font-size: 11px; font-weight: 700; background: var(--bg-soft); border-radius: 6px; padding: 1px 6px; margin-left: 4px; color: var(--text-body); }
+  .k-adj-tag { font-size: 11px; font-weight: 700; background: color-mix(in srgb, var(--lime) 30%, transparent); color: var(--green); border-radius: 6px; padding: 1px 7px; margin-left: 6px; }
+  .k-ing-note { font-size: 12px; color: var(--text-dim); padding: 4px 14px 8px; }
+  .k-upd { display: block; width: 100%; margin-top: 8px; background: none; border: 1px dashed var(--border-md); border-radius: 12px; padding: 9px; font: 600 13px var(--body-f); color: var(--text-h); cursor: pointer; }
   .k-swap-row { flex-basis: 100%; display: flex; flex-wrap: wrap; gap: 6px; padding: 4px 0 6px; }
   .chat-top .k-head-btn { margin-right: 6px; }
   #page-coach .k-saved { max-height: 40vh; overflow-y: auto; padding: 0 16px; }
@@ -3707,6 +3716,13 @@
   <div class="acc-card wk-card" style="padding:14px 16px 16px;">
     <div id="fg-bars"></div>
   </div>
+
+  <details class="acc acc-card" id="frec-acc" ontoggle="if(this.open)renderFoodRecipes()">
+    <summary class="acc-sum"><span id="frec-label">Recipes</span>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+        stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></summary>
+    <div id="frec-list" class="log-list"></div>
+  </details>
 
   <details class="acc acc-card" id="recipes-acc">
     <summary class="acc-sum"><span id="recipes-label">Saved meals</span>
@@ -5137,8 +5153,10 @@ function recipeCardHTML(r, i) {
   const n = r._serves || 1;                       // serves eaten (what gets logged)
   const makes = r._makes || r.serves || 1;        // serves the batch is scaled to
   const factor = makes / (r.serves || 1);
-  const p = r.perServe || {};
+  const live = recipeLive(r);
+  const p = live.per;
   const saved = kitchenRecipes().some(x => x.name.toLowerCase() === String(r.name || '').toLowerCase());
+  if (!live.hasItems && r.ingredients && r.ingredients.length && !r._itemsReq) setTimeout(() => fetchRecipeItems(i), 0);
   const line = (k, suffix) => p[k] != null ? Math.round(p[k] * n * 10) / 10 + suffix : null;
   const open = r._open || {};
   return '<div class="k-recipe" id="krec-' + i + '">'
@@ -5160,14 +5178,32 @@ function recipeCardHTML(r, i) {
     +   '<span>serve' + (makes == 1 ? '' : 's') + (factor !== 1 ? ' · amounts scaled' : '') + '</span>'
     + '</div>'
     + (r.ingredients && r.ingredients.length
-        ? '<details class="k-rec-det"' + (open.ing !== false ? ' open' : '') + ' ontoggle="recipeOpen(' + i + ',\'ing\',this.open)"><summary>Ingredients</summary><ul class="k-ing">'
-          + r.ingredients.map((x, j) => '<li><span class="k-ing-t">' + esc(scaleIngredient(x, factor)) + '</span>'
-            + '<button class="k-swap" onclick="toggleSwap(' + i + ',' + j + ')" aria-label="Swap or find alternatives">⇄</button>'
-            + (r._swap === j ? '<div class="k-swap-row">'
-                + '<button class="qchip" onclick="askAlternatives(' + i + ',' + j + ')">Suggest alternatives</button>'
-                + '<button class="qchip" onclick="swapFor(' + i + ',' + j + ')">Swap for…</button>'
-                + '<button class="qchip" onclick="leaveOut(' + i + ',' + j + ')">Leave it out</button></div>' : '')
-            + '</li>').join('') + '</ul></details>' : '')
+        ? '<details class="k-rec-det"' + (open.ing !== false ? ' open' : '') + ' ontoggle="recipeOpen(' + i + ',\'ing\',this.open)"><summary>Ingredients'
+          + (live.changed ? ' <span class="k-adj-tag">adjusted</span>' : '') + '</summary><ul class="k-ing">'
+          + r.ingredients.map((x, j) => {
+              // 2 Dec: each ingredient can be changed on its own — amount − / +, or swapped for
+              // this time only — and the figures move with it. Needs per-ingredient figures
+              // (r.items); until those arrive the row works the old way, through the coach.
+              const adj = recipeAdj(r, j), sub = (r._sub || {})[j];
+              const txt = sub ? sub.text : scaleIngredient(x, factor * (adj || 1));
+              const kc = live.hasItems ? Math.round((sub ? sub.m.kcal || 0 : (r.items[j].kcal || 0) * adj) * factor) : null;
+              return '<li class="' + (adj === 0 && !sub ? 'out' : '') + (sub || adj !== 1 ? ' chg' : '') + '"><span class="k-ing-t">' + esc(txt)
+                + (sub ? ' <em>swap</em>' : adj === 0 ? ' <em>left out</em>' : '') + '</span>'
+                + (kc != null ? '<span class="k-ing-k">' + kc + '</span>' : '')
+                + (live.hasItems && !sub ? '<button class="k-step" onclick="bumpIng(' + i + ',' + j + ',-1)" aria-label="Less">−</button>'
+                    + '<button class="k-step" onclick="bumpIng(' + i + ',' + j + ',1)" aria-label="More">+</button>' : '')
+                + '<button class="k-swap" onclick="toggleSwap(' + i + ',' + j + ')" aria-label="Swap or find alternatives">⇄</button>'
+                + (r._swap === j ? '<div class="k-swap-row">'
+                    + (live.hasItems ? '<button class="qchip" onclick="swapTemp(' + i + ',' + j + ')">Swap this time…</button>' : '')
+                    + '<button class="qchip" onclick="askAlternatives(' + i + ',' + j + ')">Suggest alternatives</button>'
+                    + (live.hasItems ? '' : '<button class="qchip" onclick="swapFor(' + i + ',' + j + ')">Swap for…</button>'
+                      + '<button class="qchip" onclick="leaveOut(' + i + ',' + j + ')">Leave it out</button>')
+                    + (sub || adj !== 1 ? '<button class="qchip" onclick="resetIng(' + i + ',' + j + ')">Back to the recipe</button>' : '')
+                    + '</div>' : '')
+                + '</li>';
+            }).join('') + '</ul>'
+          + (!live.hasItems ? '<div class="k-ing-note">Working out each ingredient so you can change amounts…</div>' : '')
+          + '</details>' : '')
     + (r.steps && r.steps.length
         ? '<details class="k-rec-det"' + (open.steps ? ' open' : '') + ' ontoggle="recipeOpen(' + i + ',\'steps\',this.open)"><summary>Method</summary><ol>'
           + r.steps.map(x => '<li>' + esc(x) + '</li>').join('') + '</ol></details>' : '')
@@ -5191,7 +5227,78 @@ function recipeCardHTML(r, i) {
     +   '<button class="solid-btn" onclick="logRecipeFromChat(' + i + ')">Add to the food log</button>'
     +   '<button class="ghost-btn" onclick="saveKitchenRecipe(' + i + ')">'
     +     (saved ? 'Saved ✓' : 'Save recipe') + '</button>'
-    + '</div></div>';
+    + '</div>'
+    + (saved && live.changed ? '<button class="k-upd" onclick="saveKitchenRecipe(' + i + ',true)">Update saved recipe with these changes</button>' : '')
+    + '</div>';
+}
+/* ── Per-ingredient changes (2 Dec) ─────────────────────────────────────────
+   r.items[j] holds ingredient j's figures for the whole batch as written (r.serves serves).
+   r._adj[j] multiplies its amount (0 = left out); r._sub[j] = { text, m } replaces it for this
+   time only. Per serve = the adjusted batch ÷ r.serves — changing "Makes" scales the amounts
+   but not the per-serve figures. The saved recipe keeps its own copy until he updates it. */
+const R_KEYS = ['kcal', 'protein', 'carbs', 'fat', 'fibre', 'sodium', 'sugar'];
+function recipeAdj(r, j) { const a = (r._adj || {})[j]; return a == null ? 1 : a; }
+function recipeLive(r) {
+  const ing = r.ingredients || [];
+  const hasItems = Array.isArray(r.items) && ing.length > 0 && r.items.length === ing.length && r.items.every(x => x && typeof x === 'object');
+  if (!hasItems) return { per: r.perServe || {}, hasItems: false, changed: false };
+  const S = r.serves || 1, per = {};
+  let changed = false;
+  R_KEYS.forEach(k => { per[k] = 0; });
+  r.items.forEach((it, j) => {
+    const sub = (r._sub || {})[j], a = recipeAdj(r, j);
+    if (sub || a !== 1) changed = true;
+    R_KEYS.forEach(k => { per[k] += sub ? (Number(sub.m[k]) || 0) : (Number(it[k]) || 0) * a; });
+  });
+  R_KEYS.forEach(k => { per[k] = Math.round(per[k] / S * 10) / 10; });
+  return { per, hasItems: true, changed };
+}
+function bumpIng(i, j, d) {
+  const m = recipeMsg(i); if (!m) return;
+  const r = m.recipe; r._adj = Object.assign({}, r._adj);
+  r._adj[j] = Math.max(0, Math.min(3, Math.round((recipeAdj(r, j) + d * 0.25) * 4) / 4));
+  saveChat(); rerenderKeepScroll();
+}
+function resetIng(i, j) {
+  const m = recipeMsg(i); if (!m) return;
+  const r = m.recipe;
+  if (r._adj) delete r._adj[j];
+  if (r._sub) delete r._sub[j];
+  r._swap = null; saveChat(); rerenderKeepScroll();
+}
+async function swapTemp(i, j) {
+  const m = recipeMsg(i); if (!m) return;
+  const r = m.recipe, orig = r.ingredients[j];
+  const t = (prompt('Swap “' + orig + '” for… (this time only)\nInclude the amount if it differs.') || '').trim();
+  if (!t) return;
+  r._swap = null; rerenderKeepScroll();
+  if (typeof toast === 'function') toast('Working out ' + t + '…');
+  try {
+    const j2 = await foodApi('/food/estimate?q=' + encodeURIComponent(t + ' (in place of: ' + orig + ' — same amount unless stated)'));
+    if (!j2.item) throw new Error(j2.error || 'no estimate');
+    const it = j2.item, mm = {};
+    R_KEYS.forEach(k => { mm[k] = Number(it[k]) || 0; });
+    r._sub = Object.assign({}, r._sub, { [j]: { text: it.qty ? t + ' — ' + it.qty : t, m: mm } });
+    if (r._adj) delete r._adj[j];
+    saveChat(); rerenderKeepScroll();
+  } catch (e) { alert('Could not work that out — ' + (e.message || e)); }
+}
+/* Recipes saved before 2 Dec (or a card the coach sent without figures per ingredient):
+   fetch them once, and give them to the saved copy too. */
+async function fetchRecipeItems(i) {
+  const m = recipeMsg(i); if (!m || m.recipe._itemsReq || !COACH_READY()) return;
+  const r = m.recipe; r._itemsReq = true;
+  try {
+    const j = await foodApi('/recipe/items', { method: 'POST', body: JSON.stringify({ ingredients: r.ingredients }) });
+    if (!Array.isArray(j.items) || j.items.length !== r.ingredients.length || j.items.some(x => !x)) return;
+    r.items = j.items;
+    const list = kitchenRecipes(), key = String(r.name || '').trim().toLowerCase();
+    const at = list.findIndex(x => String(x.name).trim().toLowerCase() === key);
+    if (at >= 0 && !list[at].items && JSON.stringify(list[at].ingredients) === JSON.stringify(r.ingredients)) {
+      list[at].items = j.items; saveKitchenRecipes(list);
+    }
+    saveChat(); rerenderKeepScroll();
+  } catch (e) { console.warn('recipe items', e); }
 }
 /* Scale the amount at the front of an ingredient line: "300ml skim milk", "1½ cups oats",
    "1/2 tsp salt", "2 eggs". Only the leading number moves — "1 medium apple" doubled is
@@ -5277,10 +5384,10 @@ function swapFor(i, j) {
 }
 function logRecipeFromChat(i) {
   const m = recipeMsg(i); if (!m) return;
-  const r = m.recipe, n = r._serves || 1, p = r.perServe || {};
+  const r = m.recipe, n = r._serves || 1, live = recipeLive(r), p = live.per;
   const slot = (document.getElementById('kslot-' + i) || {}).value || defaultSlot();
   const row = { slot: slot, name: String(r.name || 'Recipe').slice(0, 80),
-                qty: n + ' serve' + (n === 1 ? '' : 's'), update: false };
+                qty: n + ' serve' + (n === 1 ? '' : 's') + (live.changed ? ', adjusted' : ''), update: false };
   ['kcal', 'protein', 'carbs', 'fat', 'fibre', 'sodium', 'sugar'].forEach(k => {
     if (p[k] != null) row[k] = Math.round(p[k] * n * 10) / 10;
   });
@@ -5291,11 +5398,24 @@ function logRecipeFromChat(i) {
              + (row.kcal != null ? ' · ' + Math.round(row.kcal) + ' cal' : '') });
   saveChat(); renderChat();
 }
-function saveKitchenRecipe(i) {
+function saveKitchenRecipe(i, bake) {
   const m = recipeMsg(i); if (!m) return;
   const list = kitchenRecipes();
+  // "Update saved recipe": write the amount changes and swaps into the recipe itself.
+  if (bake && recipeLive(m.recipe).hasItems) {
+    const src = m.recipe, ing = [], items = [];
+    src.ingredients.forEach((x, j) => {
+      const sub = (src._sub || {})[j], a = recipeAdj(src, j);
+      if (sub) { ing.push(sub.text); items.push(sub.m); return; }
+      if (a === 0) return;
+      ing.push(scaleIngredient(x, a));
+      items.push(R_KEYS.reduce((o, k) => { o[k] = Math.round((Number(src.items[j][k]) || 0) * a * 10) / 10; return o; }, {}));
+    });
+    src.perServe = recipeLive(src).per;
+    src.ingredients = ing; src.items = items; delete src._adj; delete src._sub;
+  }
   const r = Object.assign({}, m.recipe, { at: Date.now() });
-  ['_serves', '_makes', '_swap', '_open'].forEach(k => delete r[k]);
+  ['_serves', '_makes', '_swap', '_open', '_adj', '_sub', '_itemsReq'].forEach(k => delete r[k]);
   const k = String(r.name || '').trim().toLowerCase();
   const at = list.findIndex(x => String(x.name).trim().toLowerCase() === k);
   if (at >= 0) list[at] = r; else list.push(r);
@@ -5318,7 +5438,7 @@ function chatForApi(list) {
     if (m.role === 'user' && m.day && m.day !== today) c = '[sent ' + dayTag(m.day) + ', not today] ' + c;
     if (m.recipe) {
       const r = Object.assign({}, m.recipe);
-      ['_serves', '_swap', '_open'].forEach(k => delete r[k]);
+      ['_serves', '_swap', '_open', '_adj', '_sub', '_itemsReq', 'items'].forEach(k => delete r[k]);
       if (r._makes && r._makes !== r.serves) { r.scaledTo = r._makes; }
       delete r._makes;
       c += '\n\n[Recipe card: ' + JSON.stringify(r) + ']';
@@ -5357,12 +5477,25 @@ function renderKitchenRecipes() {
     + '<button class="icon-btn del" onclick="deleteKitchenRecipe(' + i + ')" aria-label="Delete">×</button>'
     + '</div>').join('');
 }
+/* The same saved recipes, from the Food tab (2 Dec). Opening one brings its card up in the
+   Coach, where the serves, amounts and swaps are. */
+function renderFoodRecipes() {
+  const el = document.getElementById('frec-list'); if (!el) return;
+  const list = sortedKitchenRecipes();
+  const lbl = document.getElementById('frec-label'); if (lbl) lbl.textContent = list.length ? 'Recipes (' + list.length + ')' : 'Recipes';
+  el.innerHTML = !list.length ? '<div class="log-empty">No recipes yet. Paste one into the Coach and tap Save recipe.</div>'
+    : list.map((r, i) => '<div class="k-saved-row"><div class="k-saved-main" onclick="reopenRecipe(' + i + ')">'
+      + '<div class="k-saved-name">' + esc(r.name) + '</div><div class="k-saved-sub">' + esc(String(r.serves || 1)) + ' serve' + ((r.serves || 1) == 1 ? '' : 's')
+      + ((r.perServe && r.perServe.kcal != null) ? ' · ' + Math.round(r.perServe.kcal) + ' cal each' : '') + '</div></div>'
+      + '<button class="ghost-btn" onclick="reopenRecipe(' + i + ')">Open</button></div>').join('');
+}
 function sortedKitchenRecipes() { return kitchenRecipes().slice().sort((a, b) => a.name.localeCompare(b.name)); }
 /* Re-opening puts the saved recipe back into the thread as a fresh card, which is the
    quickest route to logging it again — and it can be talked about from there. */
 function reopenRecipe(i) {
   const r = sortedKitchenRecipes()[i];
   if (!r) return;
+  if (!document.getElementById('page-coach').classList.contains('active')) showPage('coach');
   CHAT.push({ role: 'assistant', day: todayKey(), content: r.name + ' — from your saved recipes.',
                recipe: Object.assign({}, r, { _serves: 1 }) });
   saveChat();
