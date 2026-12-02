@@ -5489,6 +5489,25 @@ function renderFoodRecipes() {
       + ((r.perServe && r.perServe.kcal != null) ? ' · ' + Math.round(r.perServe.kcal) + ' cal each' : '') + '</div></div>'
       + '<button class="ghost-btn" onclick="reopenRecipe(' + i + ')">Open</button></div>').join('');
 }
+function saveRecipeToBook(r) {
+  if (!r || !r.name) return false;
+  const row = Object.assign({}, r, { name: String(r.name).trim(), at: Date.now() });
+  ['_serves', '_makes', '_swap', '_open', '_adj', '_sub', '_itemsReq', 'save'].forEach(k => delete row[k]);
+  if (!row.perServe && row.kcalIn != null) row.perServe = { kcal: row.kcalIn, protein: row.protein };
+  const list = kitchenRecipes(), key = row.name.toLowerCase();
+  const at = list.findIndex(x => String(x.name).trim().toLowerCase() === key);
+  if (at >= 0) list[at] = Object.assign({}, list[at], row); else list.push(row);
+  saveKitchenRecipes(list);
+  return true;
+}
+/* One-off: recipes the coach filed under Saved meals before 2 Dec move to Recipes. */
+function migrateRecipesToBook() {
+  const meals = getRecipes();
+  const moving = meals.filter(r => r && Array.isArray(r.ingredients) && r.ingredients.length);
+  if (!moving.length) return;
+  moving.forEach(saveRecipeToBook);
+  saveRecipes(meals.filter(r => !moving.includes(r)));
+}
 function sortedKitchenRecipes() { return kitchenRecipes().slice().sort((a, b) => a.name.localeCompare(b.name)); }
 /* Re-opening puts the saved recipe back into the thread as a fresh card, which is the
    quickest route to logging it again — and it can be talked about from there. */
@@ -5912,7 +5931,7 @@ function planCommitment(type, amount) {
   const unit = measureFor(type) === 'km' ? 'km' : 'min';
   return amount != null && amount !== '' ? { text: amount + ' ' + unit, unit } : { text: null, unit };
 }
-function watchLine(w) {
+function watchLine(w, date) {
   if (!w) return '';
   const bits = [];
   if (w.title) bits.push(w.title);
@@ -5921,7 +5940,17 @@ function watchLine(w) {
   // MM:SS when the watch gave seconds (2 Dec); older days only have whole minutes.
   if (w.sec != null) bits.push(Math.floor(w.sec / 60) + ':' + String(Math.round(w.sec % 60)).padStart(2, '0'));
   else if (w.min != null) bits.push(Math.round(w.min) + ' min');
-  if (w.kcal != null) bits.push(Math.round(w.kcal) + ' cal');
+  // 2 Dec: Samsung sends a workout's calories in pieces and a sync can catch only some of
+  // them (a 3.5 km run showed 141). When the watch figure is under half what the workout
+  // should cost — the same test the maintenance maths uses — show the estimate instead.
+  if (w.kcal != null || w.km != null || w.min != null) {
+    let shown = w.kcal != null ? Math.round(w.kcal) : null, est = false;
+    try {
+      const c = workoutCost({ kind: tdeeKind(w.title, w.kind), km: w.km, min: w.min, kcal: w.kcal }, tdeeWeight(date || todayKey()));
+      if (c.est && c.kcal > 0) { shown = c.kcal; est = true; }
+    } catch (e) {}
+    if (shown != null) bits.push((est ? 'approx ' : '') + shown + ' cal' + (est ? ' (est.)' : ''));
+  }
   return '⌚ ' + bits.join(' · ');
 }
 function promptPlanAmount(date) {
@@ -6136,7 +6165,7 @@ function renderPlan(o) {
       out.push('<div class="sum-row' + (date === today ? ' is-today' : '') + (r.done ? ' is-done' : '') + '">'
         + '<div class="sum-day">' + short(date) + '</div>'
         + '<div class="sum-what"><span class="sum-name">' + esc(r.type) + '</span>' + amt
-        + (r.watch ? '<div class="sum-watch">' + watchLine(r.watch) + '</div>' : '')
+        + (r.watch ? '<div class="sum-watch">' + watchLine(r.watch, date) + '</div>' : '')
         + '</div>'
         + (plan.committed ? '<button class="plan-tick' + (r.done ? ' done' : '') + '" onclick="togglePlanDone(\'' + date + '\')" aria-label="Mark done">'
             + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5.2 5.2L20 7"/></svg></button>' : '')
@@ -6969,6 +6998,7 @@ async function bootApp() {
   await restoreSavedImages();
   initTrackers();
   scheduleGroupTagging(6000);       // fills in serves for anything logged without the coach
+  try { migrateRecipesToBook(); } catch (e) {}
 }
 
 /* ══════════════════════════════════════════════════════
@@ -12124,7 +12154,14 @@ async function sendChat() {
     }
     const amsg = { role: 'assistant', day: todayKey(), content: j.reply || '(no reply)' };
     if (j.recipe && j.recipe.name) amsg.recipe = Object.assign({}, j.recipe, { _serves: 1 });
+    const autoSave = !!(amsg.recipe && amsg.recipe.save);
+    if (amsg.recipe) delete amsg.recipe.save;
     CHAT.push(amsg);
+    // "Save this recipe" — the coach marks the card save:true and it goes straight into Recipes.
+    if (autoSave) {
+      saveKitchenRecipe(CHAT.length - 1);
+      CHAT.push({ role: 'assistant', day: todayKey(), system: true, content: '✓ Saved to Recipes — ' + amsg.recipe.name });
+    }
     // Say out loud what landed on the dials. A patch that quietly does nothing is
     // the worst failure mode there is — it looks like it worked.
     LAST_REPLY = j;
@@ -12276,7 +12313,15 @@ function applyCoachPatch(p) {
       + (row.kcal != null ? ' (' + Math.round(row.kcal) + ' cal)' : '')
       + (when !== todayKey() ? ' on ' + formatDate(when) : ''));
   });
-  (p.recipes || []).forEach(r => { const row = upsertRecipe(r); if (row) applied.push('saved “' + row.name + '”'); });
+  // A full recipe (ingredients list) sent under "recipes" belongs in Recipes, not Saved meals —
+  // the coach did this on 2 Dec and the recipe never showed under the Recipes button.
+  (p.recipes || []).forEach(r => {
+    if (r && Array.isArray(r.ingredients) && r.ingredients.length) {
+      if (saveRecipeToBook(r)) applied.push('saved “' + r.name + '” to Recipes');
+      return;
+    }
+    const row = upsertRecipe(r); if (row) applied.push('saved “' + row.name + '”');
+  });
   (p.labs || []).forEach(r => { const row = upsertLab(r); if (row) applied.push(row.marker + ' ' + row.value + (row.unit || '')); });
   (p.supplements || []).forEach(r => {
     const row = upsertSupp(r);
