@@ -1356,6 +1356,13 @@
   .food-more[open]>.acc-sum{margin-bottom:8px}
   .food-more .macro-3{padding-bottom:14px}
 
+  .ms-past{margin:0 0 12px;border:1px solid var(--border);border-radius:14px;overflow:hidden}
+  .ms-past-h{font:700 11px var(--body-f);letter-spacing:.1em;text-transform:uppercase;color:var(--text-dim);padding:9px 12px 4px}
+  .ms-past-row{display:flex;align-items:center;justify-content:space-between;gap:10px;width:100%;text-align:left;background:none;border:none;border-top:1px solid var(--border);padding:9px 12px;cursor:pointer;font-family:inherit}
+  .ms-past-row:first-of-type{border-top:none}
+  .ms-past-row b{display:block;font-weight:600;font-size:14px;color:var(--text-h)}
+  .ms-past-row small{display:block;font-size:12px;color:var(--text-dim);margin-top:1px}
+  .ms-past-row i{font-style:normal;font-weight:700;width:30px;height:30px;border-radius:9px;background:var(--lime);color:var(--ink);display:grid;place-items:center;flex:none}
   .meal-card{margin:0 16px 10px;background:var(--bg-card);border:1.5px solid var(--border);
     border-radius:10px;overflow:hidden}
   .meal-head{display:flex;align-items:center;gap:10px;padding:13px 15px}
@@ -2042,6 +2049,18 @@
   .w-seg button{border:none;background:transparent;border-radius:var(--r-pill,999px);padding:6px 13px;
     font:700 12px var(--body-f);color:var(--text-dim);cursor:pointer}
   .w-seg button.on{background:var(--bg-card);color:var(--text-h);box-shadow:var(--e1)}
+  .w-range{display:flex;gap:6px;margin:4px 0 10px;flex-wrap:wrap}
+  .w-range button{font:600 12.5px var(--body-f);padding:6px 12px;border-radius:999px;border:1px solid var(--border);background:var(--bg-soft);color:var(--text-dim);cursor:pointer}
+  .w-range button.on{background:var(--ink);color:var(--lime);border-color:var(--ink)}
+  .w-range-dates{display:flex;align-items:center;gap:8px;margin:-2px 0 10px}
+  .w-range-dates input{flex:1;min-width:0;font:500 13px var(--body-f);padding:8px 10px;border-radius:12px;border:1px solid var(--border);background:var(--bg-soft);color:var(--text-h)}
+  .w-range-dates span{font-size:12px;color:var(--text-dim)}
+  .w-range-sum{background:var(--bg-soft);border-radius:14px;padding:10px 14px;margin-bottom:10px}
+  .w-range-sum>div:first-child{display:flex;align-items:baseline;gap:10px}
+  .w-range-sum b{font:700 24px var(--display);font-variant-numeric:tabular-nums}
+  .w-range-sum b.good{color:var(--green)}.w-range-sum b.bad{color:#c2410c}
+  .w-range-sum span{font-size:13px;color:var(--text-dim)}
+  .w-range-det{font-size:12.5px;color:var(--text-body);margin-top:2px}
   .w-proj-mini{font-size:12px;color:var(--text-dim)}
   .w-proj{font-size:12.5px;color:var(--text-body);margin-top:10px;line-height:1.5}
   .w-proj b{color:var(--text-h);font-variant-numeric:tabular-nums}
@@ -3226,11 +3245,12 @@
         <input type="file" id="ms-photo" accept="image/*" capture="environment" hidden onchange="mealPhoto(this)">
       </div>
       <div class="ms-results" id="ms-results" hidden></div>
+      <div class="ms-past" id="ms-past" hidden></div>
       <div class="ms-grid">
         <div class="ms-field ms-wide"><label>Food</label>
           <div class="ms-namerow">
             <input id="ms-name" type="text" autocomplete="off" data-lpignore="true"
-              placeholder="Chicken salad" onkeydown="if(event.key==='Enter'){event.preventDefault();mealSearch();}">
+              placeholder="Chicken salad or a past meal" oninput="renderPastMeals()" onkeydown="if(event.key==='Enter'){event.preventDefault();mealSearch();}">
             <button class="ms-find" onclick="mealSearch()" title="Look this up" aria-label="Look this up">
               <svg viewBox="0 0 24 24" fill="none" width="17" height="17"><circle cx="11" cy="11" r="6.5" stroke="currentColor" stroke-width="1.9"/><path d="M16 16l4.5 4.5" stroke="currentColor" stroke-width="1.9" stroke-linecap="round"/></svg>
             </button>
@@ -5752,7 +5772,9 @@ function watchLine(w) {
   if (w.title) bits.push(w.title);
   else if (w.kind && w.kind !== 'other') bits.push(w.kind.charAt(0).toUpperCase() + w.kind.slice(1));
   if (w.km != null) bits.push(w.km.toFixed(2) + ' km');
-  if (w.min != null) bits.push(Math.round(w.min) + ' min');
+  // MM:SS when the watch gave seconds (2 Dec); older days only have whole minutes.
+  if (w.sec != null) bits.push(Math.floor(w.sec / 60) + ':' + String(Math.round(w.sec % 60)).padStart(2, '0'));
+  else if (w.min != null) bits.push(Math.round(w.min) + ' min');
   if (w.kcal != null) bits.push(Math.round(w.kcal) + ' cal');
   return '⌚ ' + bits.join(' · ');
 }
@@ -5820,7 +5842,7 @@ function linkWatchWorkouts(dates) {
     if (!hits.length) return;
     const best = hits.slice().sort((a, b) => (want === 'strength' ? (b.kind === 'strength') - (a.kind === 'strength') : 0)
       || (b.km || 0) - (a.km || 0) || (b.min || 0) - (a.min || 0))[0];
-    const watch = { id: best.id, kind: best.kind, title: best.title || null, km: best.km ?? null, min: best.min ?? null, kcal: best.kcal ?? null };
+    const watch = { id: best.id, kind: best.kind, title: best.title || null, km: best.km ?? null, min: best.min ?? null, sec: best.sec ?? null, kcal: best.kcal ?? null };
     let dirty = JSON.stringify(row.watch || null) !== JSON.stringify(watch);
     row.watch = watch;
     if (!row.done) { row.done = true; row.doneAt = Date.now(); row.auto = 'watch'; dirty = true; }
@@ -8359,7 +8381,59 @@ function openMealEntry(slot) {
   ['name','qty','kcal','protein','carbs','fat','fibre','sodium','sugar']
     .forEach(k => { const el = document.getElementById('ms-' + k); if (el) el.value = ''; });
   sheet.hidden = false;
+  PAST_MEALS = null; renderPastMeals();
   setTimeout(() => { const n = document.getElementById('ms-name'); if (n) n.focus(); }, 60);
+}
+/* ── Anything logged before, from any meal (2 Dec) ──────────────────────────
+   A Carman's bar logged at morning tea should be one tap at dinner too. Every item from the
+   last 120 days, any slot, one row per name + amount, newest figures kept. Empty box shows
+   the most-logged; typing filters on every word. Tap = added to this slot as it was. */
+let PAST_MEALS = null;
+function pastMeals() {
+  if (PAST_MEALS) return PAST_MEALS;
+  const seen = new Map();
+  for (let back = 0; back < 120; back++) {
+    const dt = new Date(); dt.setDate(dt.getDate() - back);
+    getMeals(isoOf(dt)).forEach(m => {
+      if (!m || !m.name || m.drink) return;            // drinks have their own buttons
+      const key = m.name.trim().toLowerCase() + '|' + String(m.qty || '').trim().toLowerCase();
+      const hit = seen.get(key);
+      if (hit) hit.n++; else seen.set(key, { m: m, n: 1, last: back });
+    });
+  }
+  PAST_MEALS = Array.from(seen.values());
+  return PAST_MEALS;
+}
+function renderPastMeals() {
+  const el = document.getElementById('ms-past');
+  const sheet = document.getElementById('meal-sheet');
+  if (!el || !sheet) return;
+  if (sheet.dataset.editId) { el.hidden = true; return; }
+  const q = (document.getElementById('ms-name').value || '').trim().toLowerCase();
+  const words = q.split(/\s+/).filter(Boolean);
+  let list = pastMeals();
+  if (words.length) list = list.filter(x => { const t = (x.m.name + ' ' + (x.m.qty || '')).toLowerCase(); return words.every(w => t.includes(w)); })
+    .sort((a, b) => a.last - b.last || b.n - a.n);
+  else list = list.slice().sort((a, b) => b.n - a.n || a.last - b.last);
+  list = list.slice(0, words.length ? 8 : 6);
+  if (!list.length) { el.hidden = true; el.innerHTML = ''; return; }
+  el.hidden = false;
+  el.innerHTML = '<div class="ms-past-h">' + (words.length ? 'Logged before' : 'Your usuals') + '</div>'
+    + list.map((x, i) => '<button class="ms-past-row" onclick="addPastMeal(' + i + ')"><span><b>' + esc(x.m.name) + '</b>'
+      + '<small>' + [x.m.qty ? esc(x.m.qty) : '', Math.round(x.m.kcal || 0) + ' cal', x.m.protein != null ? 'P ' + Math.round(x.m.protein) : '']
+        .filter(Boolean).join(' · ') + '</small></span><i>+</i></button>').join('');
+  el._list = list;
+}
+function addPastMeal(i) {
+  const el = document.getElementById('ms-past');
+  const x = el && el._list && el._list[i]; if (!x) return;
+  const slot = document.getElementById('meal-sheet').dataset.slot || 'snacks';
+  const copy = Object.assign({}, x.m); delete copy.id; delete copy.revised;
+  copy.at = Date.now(); copy.slot = slot; copy.update = false;
+  addMeal(foodDate(), copy);
+  closeMealEntry();
+  renderFood(); refreshAllViews();
+  if (typeof toast === 'function') toast('Added ' + x.m.name + ' to ' + slotName(slot));
 }
 function closeMealEntry() { const sh = document.getElementById('meal-sheet');
   sh.hidden = true; delete sh.dataset.editId; }
@@ -9160,6 +9234,7 @@ function editMealEntry(date, id) {
   sheet.dataset.editId = id;
   const set = (k, v) => { const el = document.getElementById('ms-' + k); if (el) el.value = v == null ? '' : v; };
   set('name', m.name); set('qty', m.qty || '');
+  const past = document.getElementById('ms-past'); if (past) past.hidden = true;
   ['kcal','protein','carbs','fat','fibre','sodium','sugar'].forEach(k => set(k, m[k]));
   sheet.hidden = false;
 }
@@ -10187,16 +10262,33 @@ function renderWeightChart() {
     renderWeightHeader();
     return;
   }
-  const { goal, goalDate, now, needPerWeek, pace, atGoalDate } = plan;
+  const { goal, goalDate, needPerWeek, pace, atGoalDate } = plan;
+  let now = plan.now;
   /* Two views of one chart. TREND: the weigh-ins and 7-day trend across the full width,
      scaled to the weights themselves so a 0.3kg wobble is visible. GOAL: the same recent
      history squeezed to the left with the needed and current-pace lines running on to the
      goal date. The choice is remembered. */
   const mode = plan.noGoal ? 'trend' : (loadJSON('weight-view', 'trend') === 'goal' ? 'goal' : 'trend');
-  const lastD = dayNum(plan.last.date);
-  const firstIdx = Math.max(0, all.findIndex(e => dayNum(e.date) >= lastD - (mode === 'goal' ? 42 : 30)));
-  const entries = all.slice(firstIdx);
+  let lastD = dayNum(plan.last.date);
+  /* 2 Dec: the Trend view shows a chosen period (1M / 3M / 6M / All / custom dates) and says
+     what was lost across it. The Goal view keeps its fixed six weeks of history. */
+  const R = mode === 'trend' ? weightRangeDates(all) : null;
+  let firstIdx, lastIdx;
+  if (R) {
+    firstIdx = all.findIndex(e => e.date >= R.from);
+    lastIdx = all.length - 1; while (lastIdx >= 0 && all[lastIdx].date > R.to) lastIdx--;
+    if (firstIdx < 0 || lastIdx - firstIdx < 1) {
+      wrap.innerHTML = weightRangeBar(R) + '<div class="log-empty">Fewer than two weigh-ins in that period.</div>';
+      renderWeightHeader();
+      return;
+    }
+  } else {
+    firstIdx = Math.max(0, all.findIndex(e => dayNum(e.date) >= lastD - 42));
+    lastIdx = all.length - 1;
+  }
+  const entries = all.slice(firstIdx, lastIdx + 1);
   const trends = entries.map((_, k) => trendAt(all, firstIdx + k));
+  if (R) { lastD = dayNum(entries[entries.length - 1].date); now = trends[trends.length - 1]; }
   const d0 = dayNum(entries[0].date);
   const showFuture = mode === 'goal' && dayNum(goalDate) > lastD;
   const dEnd = showFuture ? Math.max(lastD + 7, dayNum(goalDate)) : lastD;
@@ -10239,13 +10331,23 @@ function renderWeightChart() {
     // Today divider
     future += `<line x1="${f(X(lastD))}" x2="${f(X(lastD))}" y1="${M.t}" y2="${M.t + ph}" stroke="var(--border-md)" stroke-width="1" stroke-dasharray="2,3"/>`;
   }
-  const xlabs = [[d0, entries[0].date, 'start'], [lastD, plan.last.date, showFuture ? 'middle' : 'end']]
+  const xlabs = [[d0, entries[0].date, 'start'], [lastD, R ? entries[entries.length - 1].date : plan.last.date, showFuture ? 'middle' : 'end']]
     .concat(showFuture ? [[dayNum(goalDate), goalDate, 'end']] : [])
     .map(([d, iso, anc]) => `<text x="${f(X(d))}" y="${H - 6}" text-anchor="${anc}" font-size="9.5" fill="var(--text-dim)">${formatDate(iso)}</text>`).join('');
   const seg = plan.noGoal ? `<div class="w-proj w-proj-mini" style="margin:0 0 8px">Set a goal weight and date in Settings to see the line to it.</div>` : `<div class="w-seg" role="tablist">
       <button class="${mode === 'trend' ? 'on' : ''}" onclick="setWeightView('trend')">Trend</button>
       <button class="${mode === 'goal' ? 'on' : ''}" onclick="setWeightView('goal')">Goal · ${goal}kg</button></div>`;
-  wrap.innerHTML = seg + `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block;overflow:visible;">
+  // What was lost across the period: first and last weigh-in, and the trend (steadier).
+  let summary = '';
+  if (R) {
+    const a = entries[0], b = entries[entries.length - 1];
+    const dW = b.weight - a.weight, dT = trends[trends.length - 1] - trends[0];
+    const wks = Math.max(1, (dayNum(b.date) - dayNum(a.date))) / 7;
+    const sg = v => (v <= 0 ? '−' : '+') + Math.abs(v).toFixed(1) + 'kg';
+    summary = `<div class="w-range-sum"><div><b class="${dW <= 0 ? 'good' : 'bad'}">${sg(dW)}</b><span>${formatDate(a.date)} → ${formatDate(b.date)}</span></div>`
+      + `<div class="w-range-det">${a.weight.toFixed(1)} → ${b.weight.toFixed(1)}kg · trend ${sg(dT)} · ${(dT / wks <= 0 ? '−' : '+') + Math.abs(dT / wks).toFixed(2)}kg a week</div></div>`;
+  }
+  wrap.innerHTML = seg + (R ? weightRangeBar(R) + summary : '') + `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:${H}px;display:block;overflow:visible;">
     ${grid}${goalLine}
     <path d="${area}" fill="var(--lime)" opacity="0.16"/>
     <path d="${trendPath}" fill="none" stroke="var(--green-deep)" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/>
@@ -10268,6 +10370,35 @@ function renderWeightChart() {
   renderWeightHeader();
 }
 function setWeightView(v) { saveJSON('weight-view', v); renderWeightChart(); }
+/* The Trend view's period. Stored as { k: '1m'|'3m'|'6m'|'all'|'custom', from, to }. */
+function weightRangeDates(all) {
+  const r = loadJSON('weight-range', { k: '1m' }) || { k: '1m' };
+  const last = all[all.length - 1].date, first = all[0].date;
+  if (r.k === 'custom' && r.from && r.to) return { k: 'custom', from: r.from <= r.to ? r.from : r.to, to: r.from <= r.to ? r.to : r.from };
+  const days = { '1m': 30, '3m': 91, '6m': 182 }[r.k];
+  return { k: days ? r.k : 'all', from: days ? isoOffsetFrom(last, -days) : first, to: last };
+}
+function weightRangeBar(R) {
+  const chip = (k, lab) => `<button class="${R.k === k ? 'on' : ''}" onclick="setWeightRange('${k}')">${lab}</button>`;
+  return `<div class="w-range">${chip('1m', '1M')}${chip('3m', '3M')}${chip('6m', '6M')}${chip('all', 'All')}${chip('custom', 'Dates')}</div>`
+    + (R.k === 'custom' ? `<div class="w-range-dates"><input type="date" value="${R.from}" max="${todayKey()}" onchange="setWeightRangeDate('from',this.value)">`
+      + `<span>to</span><input type="date" value="${R.to}" max="${todayKey()}" onchange="setWeightRangeDate('to',this.value)"></div>` : '');
+}
+function setWeightRange(k) {
+  const cur = loadJSON('weight-range', { k: '1m' }) || {};
+  if (k === 'custom' && !(cur.from && cur.to)) {
+    const all = weightSeries(); const last = all.length ? all[all.length - 1].date : todayKey();
+    saveJSON('weight-range', { k: 'custom', from: isoOffsetFrom(last, -30), to: last });
+  } else saveJSON('weight-range', Object.assign({}, cur, { k }));
+  renderWeightChart();
+}
+function setWeightRangeDate(which, v) {
+  if (!v) return;
+  const cur = Object.assign({ k: 'custom' }, loadJSON('weight-range', {}) || {}, { k: 'custom' });
+  cur[which] = v;
+  if (!cur.from) cur.from = v; if (!cur.to) cur.to = v;
+  saveJSON('weight-range', cur); renderWeightChart();
+}
 function isoOffsetFrom(iso, days) {
   const d = new Date(iso + 'T00:00:00'); d.setDate(d.getDate() + days); return isoOf(d);
 }
