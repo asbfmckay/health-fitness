@@ -2355,6 +2355,30 @@
     display: grid; gap: 8px;
   }
   .set-run[hidden] { display: none; }
+  /* Finish screen (3 Dec) */
+  .run-done { position: fixed; inset: 0; z-index: 90; background: rgba(23,27,46,.6); display: flex; align-items: center; justify-content: center; padding: 18px; }
+  .run-done[hidden] { display: none; }
+  .rd-card { width: 100%; max-width: 420px; background: var(--bg-card); border-radius: 26px; padding: 26px 22px 20px; text-align: center; box-shadow: var(--e3); animation: rdIn .35s cubic-bezier(.2,.9,.3,1.2); }
+  @keyframes rdIn { from { transform: translateY(20px) scale(.96); opacity: 0; } to { transform: none; opacity: 1; } }
+  .rd-tick { width: 76px; height: 76px; border-radius: 50%; background: var(--lime); display: grid; place-items: center; margin: 0 auto 12px; box-shadow: 0 0 0 8px color-mix(in srgb, var(--lime) 25%, transparent); }
+  .rd-eyebrow { font: 700 12px var(--body-f); letter-spacing: .14em; text-transform: uppercase; color: var(--lime-dark, var(--green)); }
+  .rd-name { font: 700 26px/1.2 var(--display); color: var(--text-h); margin: 4px 0 16px; }
+  .rd-short { font-size: 13px; color: var(--text-dim); margin: -8px 0 12px; }
+  .rd-stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(110px, 1fr)); gap: 8px; }
+  .rd-stats div { background: var(--bg-soft); border-radius: 14px; padding: 12px 8px; }
+  .rd-stats b { display: block; font: 700 20px var(--display); color: var(--text-h); font-variant-numeric: tabular-nums; }
+  .rd-stats span { font-size: 11.5px; color: var(--text-dim); text-transform: uppercase; letter-spacing: .08em; }
+  .rd-ups { margin-top: 14px; text-align: left; border-top: 1px solid var(--border); padding-top: 12px; }
+  .rd-h { font: 700 11px var(--body-f); letter-spacing: .12em; text-transform: uppercase; color: var(--text-dim); margin-bottom: 6px; }
+  .rd-up { display: flex; justify-content: space-between; gap: 10px; font-size: 14px; padding: 4px 0; color: var(--text-body); }
+  .rd-up b { font-variant-numeric: tabular-nums; white-space: nowrap; }
+  .rd-up b.good { color: var(--green); } .rd-up b.bad { color: #c2410c; }
+  .rd-same { font-size: 13.5px; color: var(--text-dim); }
+  .rd-week { margin-top: 14px; display: flex; align-items: center; justify-content: center; gap: 10px; font-size: 13px; color: var(--text-body); }
+  .rd-dots { display: flex; gap: 5px; }
+  .rd-dots i { width: 10px; height: 10px; border-radius: 50%; background: var(--bg-soft); border: 1.5px solid var(--border-md); }
+  .rd-dots i.on { background: var(--lime); border-color: var(--lime-dark, var(--green)); }
+  .rd-btn { width: 100%; margin-top: 18px; padding: 15px; font-size: 16px; }
   .sheet-scrim[hidden] { display: none; }
   .set-run.resting { background: var(--ink); }
   /* ══════════ Set runner, full screen (25 Nov) ══════════
@@ -3108,6 +3132,7 @@
 <!-- The set runner, full screen (25 Nov): always on display for the whole session, readable
      from the floor — one big ring, the exercise in large type, big buttons, and what is
      coming next so the next bit of kit can be ready before the rest ends. -->
+<div class="run-done" id="run-done" hidden onclick="if(event.target===this)closeRunDone()"></div>
 <div class="set-run" id="set-run" hidden>
   <div class="rx-top">
     <div class="rx-sess" id="run-sess">Session</div>
@@ -4375,7 +4400,7 @@ function finishCircuit() {
     refreshAllViews();
   }
   cue('go');
-  alert('Circuit done — ' + Math.round(secs / 60) + ' min logged.');
+  showRunDone({ name: CIRCUIT.name || 'Circuit', secs: secs, kind: 'circuit' });
 }
 
 /* ══════════════════════════════════════════════════════
@@ -5810,8 +5835,9 @@ function endSetRun() {
 function finishSetRun() {
   const secs = RUN ? RUN.elapsed : 0;
   const name = RUN ? sessionDef(RUN.view).name : 'Session';
+  const view = RUN ? RUN.view : null;
   // Written BEFORE endSetRun clears RUN: this is the only record of what was lifted.
-  if (RUN) logStrengthSession(RUN.view, RUN.steps, RUN.steps.length);
+  const entry = RUN ? logStrengthSession(RUN.view, RUN.steps, RUN.steps.length) : null;
   endSetRun();
   beep('go'); cue('go');
   if (secs >= 60) {
@@ -5822,8 +5848,60 @@ function finishSetRun() {
     renderSessionStats();
     refreshAllViews();
   }
-  alert(name + ' done — ' + Math.round(secs / 60) + ' min logged.');
+  showRunDone({ name: name, secs: secs, entry: entry, view: view, kind: 'strength' });
 }
+/* ── The finish screen (3 Dec) ──────────────────────────────────────────────
+   Replaces the browser's "asbfmckay.github.io says" box. What he did, against last time,
+   and where the week stands — one tap to close. */
+function showRunDone(o) {
+  const el = document.getElementById('run-done'); if (!el) return;
+  const mmss = n => Math.floor(n / 60) + ':' + String(Math.round(n % 60)).padStart(2, '0');
+  const fmt = n => Math.round(n).toLocaleString('en-AU');
+  const stats = [['Time', mmss(o.secs || 0)]];
+  let ups = '';
+  if (o.entry && o.entry.ex && o.entry.ex.length) {
+    const ex = o.entry.ex;
+    const sets = ex.reduce((a, r) => a + (r.sets || 0), 0), planned = ex.reduce((a, r) => a + (r.planned || r.sets || 0), 0);
+    stats.push(['Sets', sets + (planned && planned !== sets ? ' / ' + planned : '')]);
+    const reps1 = r => { const m = /\d+/.exec(String(r.reps || '')); return m ? +m[0] : 0; };
+    const vol = ex.reduce((a, r) => a + (Number(r.weight) || 0) * reps1(r) * (r.sets || 0) * (r.perDumbbell ? 2 : 1), 0);
+    if (vol > 0) stats.push(['Volume', fmt(vol) + ' kg']);
+    // Against the last time this session was run.
+    const prev = strengthLog().filter(e => e.view === o.view && e.id !== o.entry.id).slice(-1)[0];
+    if (prev) {
+      const rows = ex.map(r => {
+        const p = (prev.ex || []).find(x => x.key === r.key);
+        if (!p || p.weight == null || r.weight == null) return null;
+        const d = Number(r.weight) - Number(p.weight);
+        return Math.abs(d) < 0.01 ? null : { name: r.name, w: r.weight, d: d };
+      }).filter(Boolean);
+      if (rows.length) ups = '<div class="rd-ups"><div class="rd-h">Since last time</div>'
+        + rows.map(x => '<div class="rd-up"><span>' + esc(x.name) + '</span><b class="' + (x.d > 0 ? 'good' : 'bad') + '">'
+          + x.w + ' kg ' + (x.d > 0 ? '▲' : '▼') + Math.abs(x.d) + '</b></div>').join('') + '</div>';
+      else ups = '<div class="rd-ups"><div class="rd-h">Since last time</div><div class="rd-same">Same weights as last time.</div></div>';
+    }
+  }
+  try {
+    const c = workoutCost({ kind: o.kind === 'circuit' ? 'circuit' : 'strength', min: (o.secs || 0) / 60 }, tdeeWeight(todayKey()));
+    if (c.kcal > 0) stats.push(['Burned (est.)', fmt(c.kcal) + ' cal']);
+  } catch (e) {}
+  let week = '';
+  try {
+    const st = planWeekStart(0), plan = getPlan(st), days = Object.values(plan.days || {}).filter(r => r && r.type);
+    if (days.length) { const done = days.filter(r => r.done).length;
+      week = '<div class="rd-week"><div class="rd-dots">' + days.map(r => '<i class="' + (r.done ? 'on' : '') + '"></i>').join('') + '</div>'
+        + '<span>' + done + ' of ' + days.length + ' done this week</span></div>'; }
+  } catch (e) {}
+  el.innerHTML = '<div class="rd-card">'
+    + '<div class="rd-tick"><svg viewBox="0 0 24 24" width="44" height="44" fill="none" stroke="var(--ink)" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12.5l4.5 4.5L19 7.5"/></svg></div>'
+    + '<div class="rd-eyebrow">Session done</div><div class="rd-name">' + esc(o.name) + '</div>'
+    + (o.secs < 60 ? '<div class="rd-short">Under a minute — not logged.</div>' : '')
+    + '<div class="rd-stats">' + stats.map(([k, v]) => '<div><b>' + v + '</b><span>' + k + '</span></div>').join('') + '</div>'
+    + ups + week
+    + '<button class="solid-btn rd-btn" onclick="closeRunDone()">Done</button></div>';
+  el.hidden = false;
+}
+function closeRunDone() { const el = document.getElementById('run-done'); if (el) el.hidden = true; }
 
 const PROGRAMS = [
   { id: 'split5', name: '5-Day Split', sessions: [
