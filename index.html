@@ -5304,8 +5304,17 @@ function saveKitchenRecipe(i) {
 /* What the API sees of the thread. A recipe card lives beside the message, not in its
    text, so without this the coach could not see the recipe he is asking to change. */
 function chatForApi(list) {
-  return list.map(m => {
+  /* 2 Dec: two things the coach kept tripping on.
+     1. It could not tell WHEN a message was sent, so weigh-ins typed on three different
+        days read as "third weigh-in today". Older messages now carry their date.
+     2. The app's own "✓ Logged — …" lines went in as if the coach had said them, so it
+        started writing them itself and the reply doubled up. Those lines stay out. */
+  const today = todayKey();
+  const dayTag = d => new Date(d + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
+  const out = [];
+  list.filter(m => !m.system).forEach(m => {
     let c = m.content;
+    if (m.role === 'user' && m.day && m.day !== today) c = '[sent ' + dayTag(m.day) + ', not today] ' + c;
     if (m.recipe) {
       const r = Object.assign({}, m.recipe);
       ['_serves', '_swap', '_open'].forEach(k => delete r[k]);
@@ -5313,8 +5322,11 @@ function chatForApi(list) {
       delete r._makes;
       c += '\n\n[Recipe card: ' + JSON.stringify(r) + ']';
     }
-    return { role: m.role, content: c };
+    const prev = out[out.length - 1];
+    if (prev && prev.role === m.role) prev.content += '\n\n' + c;   // keep turns alternating
+    else out.push({ role: m.role, content: c });
   });
+  return out;
 }
 
 /* ── Saved recipes ──────────────────────────────────────────────────────────── */
@@ -11968,7 +11980,10 @@ async function sendChat() {
         const fix = await reaskForPatch(j.reply);
         if (fix) j.patch = fix;
       }
-      if (!j.patch) {
+      // Only when the coach CLAIMED to save something. A plain answer or a question has
+      // nothing to write, and warning on it read as a fault when there was none.
+      if (!j.patch && /\b(logg(ed|ing)|saved|sav(ing)?|added|updated|recorded)\b/i.test(j.reply || '')
+          && !/\?\s*$/.test((j.reply || '').trim())) {
         CHAT.push({ role: 'assistant', day: todayKey(), system: true, warn: true,
           content: 'ⓘ No data update came back with that reply — nothing was written to the dials. Ask again and it should land.' });
       }
