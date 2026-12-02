@@ -1995,7 +1995,9 @@
   .wbr-big.neg{fill:#c2410c}
   .wbr-sm{font:500 12px var(--body-f);fill:var(--text-dim)}
   .wbr-col .wb-badge{margin-top:6px;text-align:center}
-  .wbr-note{text-align:center;font-size:11.5px;color:var(--text-dim);margin-top:10px}
+  .wbr-note{text-align:center;font-size:11.5px;color:var(--text-dim);margin-top:6px}
+  .wbr-cal{font-size:11.5px;color:var(--text-dim);margin-top:5px;text-align:center}
+  .wbr-insight{margin:12px 4px 0;padding:10px 12px;border-radius:12px;background:var(--bg-soft);font-size:13px;line-height:1.45;color:var(--text-body);text-align:center}
   .wbr-more{display:block;margin:12px auto 0;background:none;border:none;font:600 13px var(--body-f);color:var(--lime-dark,var(--green));cursor:pointer;padding:6px 10px}
   .wbd-list{margin-top:6px;border-top:1px solid var(--border)}
   .wbd{display:flex;align-items:center;gap:10px;padding:10px 4px;border-bottom:1px solid var(--border);font-size:13.5px;cursor:pointer}
@@ -9994,36 +9996,64 @@ function renderWeekBudget() {
     const eaten = td.eaten || 0, rem = td.allow - eaten, over = rem < 0;
     left = ring(td.allow ? eaten / td.allow : 0, over ? 'var(--c-kcalIn)' : 'var(--lime)',
                 (over ? '+' : '') + fmt(Math.abs(rem)), over ? 'over today' : 'left today', '', over ? 'neg' : '');
-    leftPill = Math.abs(b.banked) < 50 ? '<span class="wb-badge up">On budget</span>'
-      : b.banked > 0 ? '<span class="wb-badge up">' + fmt(b.banked) + ' banked</span>'
-      : '<span class="wb-badge dn">' + fmt(-b.banked) + ' over</span>';
+    const nextWd = b.days.find(d => !d.past && !d.today && d.dow >= 1 && d.dow <= 5) || b.days.find(d => !d.past && d.dow >= 1 && d.dow <= 5);
+    const wdTxt = nextWd && Math.abs(nextWd.allow - nextWd.base) >= 10 ? ' · weekdays now ' + fmt(nextWd.allow) : '';
+    leftPill = Math.abs(b.banked) < 50 ? '<span class="wb-badge up">On budget this week</span>'
+      : b.banked > 0 ? '<span class="wb-badge up">' + fmt(b.banked) + ' banked this week' + wdTxt + '</span>'
+      : '<span class="wb-badge dn">' + fmt(-b.banked) + ' over this week' + wdTxt + '</span>';
   } else {
     const ate = b.days.reduce((a, d) => a + (d.untracked ? d.base : d.eatenUse), 0);
     left = ring(b.budget ? ate / b.budget : 0, ate > b.budget ? 'var(--c-kcalIn)' : 'var(--lime)', fmt(ate), 'of ' + fmt(b.budget));
     leftPill = '<span class="wb-badge ' + (ate > b.budget ? 'dn' : 'up') + '">' + (ate > b.budget ? fmt(ate - b.budget) + ' over' : 'Under budget') + '</span>';
   }
 
-  // Right ring — kg this week against the goal pace.
-  const need = b.goal && b.goal.need > 0 ? b.goal.need : null;
-  const scaleTo = need || Math.max(b.kgPlan, b.kgDone, 0.1);
-  const done = Math.max(0, b.kgDone), plan = Math.max(done, isThisWeek ? b.kgPlan : done);
-  const ghost = plan > done
-    ? '<circle cx="70" cy="70" r="58" fill="none" stroke="var(--ink)" stroke-opacity=".12" stroke-width="13" stroke-linecap="round" stroke-dasharray="'
-      + (Math.min(1, plan / scaleTo) * C).toFixed(1) + ' ' + C.toFixed(1) + '" transform="rotate(-90 70 70)"/>' : '';
-  const gained = b.kgDone < 0;
-  const right = ring(done / scaleTo, 'var(--ink)', (gained ? '+' : '') + Math.abs(b.kgDone).toFixed(2),
-                     gained ? 'kg over this week' : 'kg this week', ghost, gained ? 'neg' : '');
-  const onTrack = need != null && (isThisWeek ? b.kgPlan : b.kgDone) >= need;
-  const rightPill = need != null
-    ? '<span class="wb-badge ' + (onTrack ? 'up' : 'dn') + '">Goal ' + need.toFixed(2) + ' kg · ' + (onTrack ? 'on track' : 'behind') + '</span>'
-    : '';
+  /* Right ring — THE SCALE (rebuilt 2 Dec). It used to be a calorie estimate of finished
+     days only, which with skipped days read as 0.15 kg while the scale said 1.4 — and
+     called a perfect week "behind". Now: trend weight at the end of last week minus trend
+     weight now, against the goal's weekly pace; the badge is the real pace (last 2 weeks).
+     The calorie estimate stays as a second line underneath. */
+  const ws = weightSeries(), wplan = weightPlan();
+  // The last 7 days of trend weight (same as the Weight card's "trend this week") — a
+  // Sat-to-date change reads +0.0 on a Tuesday after a heavy weekend, which says nothing.
+  const wkEnd = isThisWeek ? todayKey() : b.days[6].iso;
+  let endI = -1; ws.forEach((e, k) => { if (e.date <= wkEnd) endI = k; });
+  const cut = endI >= 0 ? isoOffsetFrom(ws[endI].date, -7) : null;
+  let baseI = -1; ws.forEach((e, k) => { if (cut && e.date <= cut) baseI = k; });
+  const scaleKg = baseI >= 0 && endI > baseI ? trendAt(ws, baseI) - trendAt(ws, endI) : null;   // + = lost
+  const need = b.goal && b.goal.need > 0 ? b.goal.need : (wplan && wplan.needPerWeek > 0 ? wplan.needPerWeek : null);
+  const pace = wplan && wplan.pace != null ? -wplan.pace : null;                                    // + = losing
+  const lost = scaleKg != null && scaleKg >= 0;
+  const right = scaleKg == null
+    ? ring(0, 'var(--ink)', '—', 'no weigh-ins yet')
+    : ring(need ? Math.max(0, scaleKg) / need : 0, 'var(--ink)',
+           (Math.abs(scaleKg) < 0.05 ? '' : lost ? '−' : '+') + Math.abs(scaleKg).toFixed(1),
+           'kg last 7 days', '', lost || Math.abs(scaleKg) < 0.05 ? '' : 'neg');
+  const onTrack = need != null && pace != null && pace >= need;
+  const rightPill = need != null && pace != null
+    ? '<span class="wb-badge ' + (onTrack ? 'up' : 'dn') + '">Pace ' + pace.toFixed(2) + ' kg/wk · ' + (onTrack ? 'on track' : 'behind') + '</span>'
+    : need != null ? '<span class="wb-badge">Goal ' + need.toFixed(2) + ' kg/wk</span>' : '';
+  const loggedDone = b.days.filter(d => d.past && !d.untracked && d.eaten != null).length;
+  const calLine = loggedDone ? '<div class="wbr-cal">Calories say ≈ ' + (b.kgDone >= 0 ? '' : '+') + Math.abs(b.kgDone).toFixed(2)
+    + ' kg (' + loggedDone + ' day' + (loggedDone === 1 ? '' : 's') + ' logged)</div>' : '';
 
+  // One line that says what it all means.
+  const avgT = b.days.reduce((a, d) => a + d.tdee.total, 0) / 7;
+  const budgetPace = (avgT * 7 - b.budget) / 7700;
+  let insight = 'Eating to budget ≈ ' + Math.max(0, budgetPace).toFixed(2) + ' kg/wk.';
+  if (need != null && pace != null) {
+    if (pace >= need) insight += ' Your scale is doing ' + pace.toFixed(2) + ' — ahead of the ' + need.toFixed(2) + ' you need.';
+    else {
+      const perDay = Math.round(((need - pace) * 7700 / 7) / 10) * 10;
+      insight += ' Your scale is doing ' + pace.toFixed(2) + ', short of ' + need.toFixed(2)
+        + '. To close it: about ' + fmt(perDay) + ' cal a day less (weekdays ≈ ' + fmt(Math.max(1200, (b.days[2].base || 1800) - perDay)) + '), or add a run or two.';
+    }
+  } else if (need != null) insight += ' The goal needs ' + need.toFixed(2) + ' kg/wk.';
   const skipped = b.untracked.map(d => ['Sun','Mon','Tue','Wed','Thu','Fri','Sat'][d.dow]);
-  const note = [isThisWeek && plan > done ? 'Faded: eat to budget to Fri ≈ ' + Math.max(0, b.kgPlan).toFixed(2) + ' kg' : '',
-                skipped.length ? skipped.join(', ') + ' skipped' : ''].filter(Boolean).join('<br>');
+  const note = '<div class="wbr-insight">' + insight + '</div>'
+    + (skipped.length ? '<div class="wbr-note">' + skipped.join(', ') + ' skipped</div>' : '');
 
-  el.innerHTML = '<div class="wbr-row"><div class="wbr-col">' + left + leftPill + '</div><div class="wbr-col">' + right + rightPill + '</div></div>'
-    + (note ? '<div class="wbr-note">' + note + '</div>' : '')
+  el.innerHTML = '<div class="wbr-row"><div class="wbr-col">' + left + leftPill + '</div><div class="wbr-col">' + right + rightPill + calLine + '</div></div>'
+    + note
     + '<button class="wbr-more" onclick="toggleWbOpen()">Day by day ' + (WB_OPEN ? '▴' : '▾') + '</button>'
     + (WB_OPEN ? wbDaysHTML(b) : '');
 }
