@@ -2212,7 +2212,7 @@
      scroll sideways and left the compose bar short of the right edge. */
   .chat-full{min-width:0;max-width:100%;box-sizing:border-box}
   .chat-full .chat-log{overflow-x:hidden;min-width:0}
-  .chat-full .chat-log > *{max-width:100%;min-width:0}
+  .chat-full .chat-log > *{max-width:100%;min-width:0;flex-shrink:0}   /* 2 Dec: a recipe card (overflow:hidden) was squashed to a line */
   .chat-full .msg{overflow-wrap:anywhere;word-break:break-word}
   .chat-full .msg pre,.chat-full .msg table{max-width:100%;overflow-x:auto;display:block}
   .chat-full .msg img{max-width:100%;height:auto}
@@ -3206,6 +3206,13 @@
   <div class="section-label">Meals</div>
   <div id="meal-slots"></div>
 
+  <details class="acc acc-card" id="frec-acc" ontoggle="if(this.open)renderFoodRecipes()">
+    <summary class="acc-sum"><span id="frec-label">Recipes</span>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+        stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></summary>
+    <div id="frec-list" class="log-list"></div>
+  </details>
+
   <details class="food-card food-more acc" id="day-report-acc">
     <summary class="acc-sum"><span>Day report</span>
       <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
@@ -3237,6 +3244,15 @@
     </div>
   </div>
 
+  <div class="meal-sheet" id="rec-sheet" hidden onclick="if(event.target===this)closeRecipeSheet()">
+    <div class="meal-sheet-card">
+      <div class="meal-sheet-head">
+        <div class="meal-sheet-title">Recipe</div>
+        <button class="meal-del" onclick="closeRecipeSheet()" aria-label="Close">&times;</button>
+      </div>
+      <div id="rec-sheet-body"></div>
+    </div>
+  </div>
   <div class="meal-sheet" id="meal-sheet" hidden>
     <div class="meal-sheet-card">
       <div class="meal-sheet-head">
@@ -3717,12 +3733,6 @@
     <div id="fg-bars"></div>
   </div>
 
-  <details class="acc acc-card" id="frec-acc" ontoggle="if(this.open)renderFoodRecipes()">
-    <summary class="acc-sum"><span id="frec-label">Recipes</span>
-      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
-        stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></summary>
-    <div id="frec-list" class="log-list"></div>
-  </details>
 
   <details class="acc acc-card" id="recipes-acc">
     <summary class="acc-sum"><span id="recipes-label">Saved meals</span>
@@ -5195,7 +5205,7 @@ function recipeCardHTML(r, i) {
                 + '<button class="k-swap" onclick="toggleSwap(' + i + ',' + j + ')" aria-label="Swap or find alternatives">⇄</button>'
                 + (r._swap === j ? '<div class="k-swap-row">'
                     + (live.hasItems ? '<button class="qchip" onclick="swapTemp(' + i + ',' + j + ')">Swap this time…</button>' : '')
-                    + '<button class="qchip" onclick="askAlternatives(' + i + ',' + j + ')">Suggest alternatives</button>'
+                    + (i === -1 ? '' : '<button class="qchip" onclick="askAlternatives(' + i + ',' + j + ')">Suggest alternatives</button>')
                     + (live.hasItems ? '' : '<button class="qchip" onclick="swapFor(' + i + ',' + j + ')">Swap for…</button>'
                       + '<button class="qchip" onclick="leaveOut(' + i + ',' + j + ')">Leave it out</button>')
                     + (sub || adj !== 1 ? '<button class="qchip" onclick="resetIng(' + i + ',' + j + ')">Back to the recipe</button>' : '')
@@ -5331,7 +5341,22 @@ function defaultSlot() {
   const h = new Date().getHours();
   return h < 10.5 ? 'breakfast' : h < 15 ? 'lunch' : h < 21 ? 'dinner' : 'snacks';
 }
-function recipeMsg(i) { const m = CHAT[i]; return m && m.recipe ? m : null; }
+/* Index -1 is the recipe open on the Food tab (2 Dec) — same card, same buttons, in a sheet. */
+let FOOD_REC = null;
+function recipeMsg(i) { if (i === -1) return FOOD_REC ? { recipe: FOOD_REC } : null; const m = CHAT[i]; return m && m.recipe ? m : null; }
+function openFoodRecipe(i) {
+  const r = sortedKitchenRecipes()[i]; if (!r) return;
+  FOOD_REC = Object.assign({}, JSON.parse(JSON.stringify(r)), { _serves: 1 });
+  renderRecipeSheet();
+  document.getElementById('rec-sheet').hidden = false;
+}
+function closeRecipeSheet() { const el = document.getElementById('rec-sheet'); if (el) el.hidden = true; FOOD_REC = null; }
+function renderRecipeSheet() {
+  const body = document.getElementById('rec-sheet-body'); if (!body || !FOOD_REC) return;
+  const card = body.parentElement, y = card.scrollTop;
+  body.innerHTML = recipeCardHTML(FOOD_REC, -1);
+  card.scrollTop = y;
+}
 function recipeOpen(i, k, v) { const m = recipeMsg(i); if (!m) return; m.recipe._open = Object.assign({}, m.recipe._open, { [k]: v }); saveChat(); }
 function bumpRecipeServes(i, d) {
   const m = recipeMsg(i); if (!m) return;
@@ -5350,6 +5375,7 @@ function toggleSwap(i, j) {
 }
 /* Re-rendering the thread would otherwise jump to the bottom under his thumb. */
 function rerenderKeepScroll() {
+  if (FOOD_REC && !document.getElementById('rec-sheet').hidden) renderRecipeSheet();
   const box = document.getElementById('chat-log');
   const y = box ? box.scrollTop : 0;
   renderChat();
@@ -5393,6 +5419,11 @@ function logRecipeFromChat(i) {
   });
   addMeal(foodDate(), row);
   renderFood(); refreshAllViews();
+  if (i === -1) {                                   // from the Food tab sheet
+    closeRecipeSheet();
+    if (typeof toast === 'function') toast('Added ' + row.name + ' to ' + slotName(slot));
+    return;
+  }
   CHAT.push({ role: 'assistant', day: todayKey(), system: true,
     content: '✓ Added ' + row.name + ' · ' + row.qty + ' to ' + slotName(slot)
              + (row.kcal != null ? ' · ' + Math.round(row.kcal) + ' cal' : '') });
@@ -5483,11 +5514,11 @@ function renderFoodRecipes() {
   const el = document.getElementById('frec-list'); if (!el) return;
   const list = sortedKitchenRecipes();
   const lbl = document.getElementById('frec-label'); if (lbl) lbl.textContent = list.length ? 'Recipes (' + list.length + ')' : 'Recipes';
-  el.innerHTML = !list.length ? '<div class="log-empty">No recipes yet. Paste one into the Coach and tap Save recipe.</div>'
-    : list.map((r, i) => '<div class="k-saved-row"><div class="k-saved-main" onclick="reopenRecipe(' + i + ')">'
+  el.innerHTML = !list.length ? '<div class="log-empty">No recipes yet. Paste one into the Coach and say “save this recipe”.</div>'
+    : list.map((r, i) => '<div class="k-saved-row"><div class="k-saved-main" onclick="openFoodRecipe(' + i + ')">'
       + '<div class="k-saved-name">' + esc(r.name) + '</div><div class="k-saved-sub">' + esc(String(r.serves || 1)) + ' serve' + ((r.serves || 1) == 1 ? '' : 's')
       + ((r.perServe && r.perServe.kcal != null) ? ' · ' + Math.round(r.perServe.kcal) + ' cal each' : '') + '</div></div>'
-      + '<button class="ghost-btn" onclick="reopenRecipe(' + i + ')">Open</button></div>').join('');
+      + '<button class="ghost-btn" onclick="openFoodRecipe(' + i + ')">Open</button></div>').join('');
 }
 function saveRecipeToBook(r) {
   if (!r || !r.name) return false;
