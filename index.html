@@ -1363,6 +1363,7 @@
   .ms-past-row b{display:block;font-weight:600;font-size:14px;color:var(--text-h)}
   .ms-past-row small{display:block;font-size:12px;color:var(--text-dim);margin-top:1px}
   .ms-past-row i{font-style:normal;font-weight:700;width:30px;height:30px;border-radius:9px;background:var(--lime);color:var(--ink);display:grid;place-items:center;flex:none}
+  .drop-on{outline:2px dashed var(--lime-dark,var(--green));outline-offset:-6px}
   .meal-card{margin:0 16px 10px;background:var(--bg-card);border:1.5px solid var(--border);
     border-radius:10px;overflow:hidden}
   .meal-head{display:flex;align-items:center;gap:10px;padding:13px 15px}
@@ -11143,6 +11144,32 @@ function initChatInputs() {
     window.growChatIn = grow;
     ta.addEventListener('input', grow);
     ta.addEventListener('keydown', e => { if (e.key === 'Enter' && (e.metaKey || e.ctrlKey)) { e.preventDefault(); sendChat(); } });
+    /* 2 Dec: paste a screenshot or copied image straight in (Ctrl+V on the laptop), or drag
+       one onto the chat. It joins the photo tray exactly like the gallery button. */
+    const addImages = async files => {
+      const p = photoPreset(); let n = 0;
+      for (const f of files) {
+        if (!f || !f.type || !f.type.startsWith('image/')) continue;
+        if (SHOTS.length >= MAX_SHOTS) break;
+        SHOTS.push(await downscaleImage(f, p.max, p.q)); n++;
+      }
+      if (n) renderShots();
+      return n;
+    };
+    ta.addEventListener('paste', e => {
+      const files = Array.from((e.clipboardData && e.clipboardData.items) || [])
+        .filter(it => it.kind === 'file' && it.type.startsWith('image/')).map(it => it.getAsFile());
+      if (!files.length) return;                  // plain text pastes as normal
+      e.preventDefault();
+      addImages(files);
+    });
+    const card = ta.closest('.chat-card') || ta.closest('.chat-compose');
+    if (card) {
+      card.addEventListener('dragover', e => { if (Array.from(e.dataTransfer.types || []).includes('Files')) { e.preventDefault(); card.classList.add('drop-on'); } });
+      card.addEventListener('dragleave', () => card.classList.remove('drop-on'));
+      card.addEventListener('drop', e => { card.classList.remove('drop-on');
+        if (!e.dataTransfer.files.length) return; e.preventDefault(); addImages(Array.from(e.dataTransfer.files)); });
+    }
     // Typing = focused or holding a draft, unless he has just asked for the tools back.
     // Re-measure after the row changes width, because the field's line count changes too.
     const comp = ta.closest('.chat-compose');
