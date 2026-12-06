@@ -2424,6 +2424,15 @@
   #set-run #run-w { width: 120px; height: 58px; text-align: center; font: 700 30px/1 var(--display);
     border: 2px solid var(--border-md); border-radius: var(--r-md); background: var(--bg-card); color: var(--text-h); padding: 0 6px; }
   #set-run #run-w:focus { outline: none; border-color: var(--lime-dark); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 40%, transparent); }
+  /* Next-time weight: a quieter row under the live weight, so it is not mistaken for it. */
+  .rx-nextw { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; }
+  .rx-nextw[hidden], .rx-nw-note[hidden] { display: none; }
+  .rx-nw-lab { font: 600 12px/1 var(--body-f); color: var(--text-dim); }
+  .rx-nw-btn { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--border-md); background: var(--bg-card); color: var(--text-h); font: 600 18px/1 var(--display); padding: 0; }
+  #run-nw-val { min-width: 92px; text-align: center; font: 700 15px/1 var(--display); color: var(--text-h); font-variant-numeric: tabular-nums; }
+  #run-nw-val.up { color: var(--green); } #run-nw-val.down { color: var(--chest); }
+  #set-run.has-img .rx-nextw { margin-top: 4px; } #set-run.has-img .rx-nw-btn { width: 30px; height: 30px; }
+  .rx-nw-note { margin-top: 6px; text-align: center; font: 600 12px/1.2 var(--body-f); color: var(--lime-dark); }
   .rx-img { width: 100%; max-height: 17vh; object-fit: contain; border-radius: var(--r-md); background: #fff; margin-top: 10px; }
   .rx-img[hidden] { display: none; }
   #set-run.has-img .rx-ring { width: min(44vw, 200px, 21vh); margin: 10px auto 8px; }
@@ -3164,6 +3173,13 @@
       </div>
       <button class="run-wbtn" onclick="bumpRunWeight(2.5)" aria-label="More">+</button>
     </div>
+    <div class="rx-nextw" id="run-nextw" hidden>
+      <span class="rx-nw-lab">Next time</span>
+      <button class="rx-nw-btn" onclick="bumpNextWeight(-2.5)" aria-label="Less next time">&minus;</button>
+      <b id="run-nw-val">Same</b>
+      <button class="rx-nw-btn" onclick="bumpNextWeight(2.5)" aria-label="More next time">+</button>
+    </div>
+    <div class="rx-nw-note" id="run-nw-note" hidden></div>
   </div>
   <div class="rx-next" id="run-next"></div>
   <div class="run-actions">
@@ -5057,6 +5073,60 @@ function renderRunWeight(st) {
     input.value = w == null ? '' : w;
   }
 }
+/* ── Next time's weight ──────────────────────────────────────────────────────
+   Decided mid-set ("that was too easy"), applied when the session ends — not now, so
+   the strength log still records what he actually lifted today. Held on RUN only;
+   once applied it simply IS the stored weight, and a note says it was changed. */
+function nextWeightNotes() { return loadJSON('next-weight-notes', {}) || {}; }
+function renderNextWeight(st) {
+  const row = document.getElementById('run-nextw'), note = document.getElementById('run-nw-note');
+  if (!row || !note) return;
+  const work = st && st.kind === 'work';
+  row.hidden = !work;
+  if (!work) { note.hidden = true; return; }
+  const cur = exWeight(st.key);
+  const nx = RUN && RUN.next ? RUN.next[st.key] : undefined;
+  const val = document.getElementById('run-nw-val');
+  val.className = '';
+  if (nx == null || nx === cur) val.textContent = 'Same';
+  else { val.textContent = nx + ' kg ' + (nx > (cur || 0) ? '▲' : '▼'); val.className = nx > (cur || 0) ? 'up' : 'down'; }
+  // Last session's call, shown while the weight is still what that call set.
+  const n = nextWeightNotes()[st.key];
+  if (n && n.to === cur && RUN && n.at < RUN.started) {
+    note.textContent = (n.to > n.from ? '▲ Up' : '▼ Down') + ' from ' + n.from + ' kg — your call last time';
+    note.hidden = false;
+  } else note.hidden = true;
+}
+function bumpNextWeight(d) {
+  if (!RUN) return;
+  const st = RUN.steps[RUN.i];
+  if (!st || st.kind !== 'work') return;
+  const cur = exWeight(st.key) || 0;
+  const base = RUN.next[st.key] != null ? RUN.next[st.key] : cur;
+  const v = Math.max(0, Math.round((base + d) * 2) / 2);
+  if (v === cur) delete RUN.next[st.key]; else RUN.next[st.key] = v;
+  renderNextWeight(st);
+  cue('tick');
+}
+let LAST_NEXT = [];
+function applyNextWeights(run) {
+  LAST_NEXT = [];
+  if (!run) return;
+  const notes = nextWeightNotes();
+  const keys = new Set(run.steps.filter(x => x.kind === 'work').map(x => x.key));
+  // This session has now been done at that weight: last time's note has served its purpose.
+  keys.forEach(k => { if (notes[k] && notes[k].at < run.started) delete notes[k]; });
+  Object.keys(run.next || {}).forEach(k => {
+    const from = exWeight(k), to = run.next[k];
+    if (to == null || to === from) return;
+    setExWeight(k, to);
+    notes[k] = { from: from || 0, to: to, at: Date.now() };
+    const st = run.steps.find(x => x.key === k);
+    LAST_NEXT.push({ name: st ? st.name : k, from: from || 0, to: to });
+  });
+  saveJSON('next-weight-notes', notes);
+  if (LAST_NEXT.length) { try { renderBuiltinSession(run.view); paintLinkedExercises(); } catch (_) {} }
+}
 function bumpRunWeight(d) {
   if (!RUN) return;
   const st = RUN.steps[RUN.i];
@@ -5682,7 +5752,7 @@ function buildRunSteps(view, from) {
 async function startSetRun(view, from) {
   const steps = buildRunSteps(view, from);
   if (!steps.length) return;
-  RUN = { view: view, steps: steps, i: 0, left: steps[0].secs, up: 0, paused: false, elapsed: 0 };
+  RUN = { view: view, steps: steps, i: 0, left: steps[0].secs, up: 0, paused: false, elapsed: 0, started: Date.now(), next: {} };
   document.getElementById('set-run').hidden = false;
   document.body.classList.add('running');
   try { if ('wakeLock' in navigator) RUN_WAKE = await navigator.wakeLock.request('screen'); } catch (_) {}
@@ -5780,6 +5850,7 @@ function renderRun() {
   set('run-primary', work ? (timed ? 'Skip' : 'Set done') : (st.sup != null ? 'Go now' : 'Skip rest'));
   set('run-pause', RUN.paused ? 'Resume' : 'Pause');
   renderRunWeight(st);
+  renderNextWeight(st);
   const done = RUN.steps.slice(0, RUN.i).filter(x => x.kind === 'work').length;
   const total = RUN.steps.filter(x => x.kind === 'work').length;
   set('run-left', done + ' of ' + total + ' sets');
@@ -5827,6 +5898,7 @@ function endSetRun() {
   clearInterval(RUN_TICK); RUN_TICK = null;
   try { if (RUN_WAKE) { RUN_WAKE.release(); RUN_WAKE = null; } } catch (_) {}
   const v = RUN ? RUN.view : null;
+  applyNextWeights(RUN);
   RUN = null;
   document.getElementById('set-run').hidden = true;
   document.body.classList.remove('running');
@@ -5897,7 +5969,11 @@ function showRunDone(o) {
     + '<div class="rd-eyebrow">Session done</div><div class="rd-name">' + esc(o.name) + '</div>'
     + (o.secs < 60 ? '<div class="rd-short">Under a minute — not logged.</div>' : '')
     + '<div class="rd-stats">' + stats.map(([k, v]) => '<div><b>' + v + '</b><span>' + k + '</span></div>').join('') + '</div>'
-    + ups + week
+    + ups
+    + (LAST_NEXT.length ? '<div class="rd-ups"><div class="rd-h">Set for next time</div>'
+        + LAST_NEXT.map(x => '<div class="rd-up"><span>' + esc(x.name) + '</span><b class="' + (x.to > x.from ? 'good' : 'bad') + '">'
+          + x.from + ' → ' + x.to + ' kg</b></div>').join('') + '</div>' : '')
+    + week
     + '<button class="solid-btn rd-btn" onclick="closeRunDone()">Done</button></div>';
   el.hidden = false;
 }
@@ -11844,7 +11920,18 @@ async function pushState(silent) {
 }
 document.addEventListener('visibilitychange', () => {
   if (!document.hidden && COACH_READY()) { pullSamsung(true); pushState(true); }
+  // The browser drops a wake lock whenever the app goes to the background
+  // (e.g. switching to the music app mid-workout) and never gives it back.
+  // Re-request it on return while a session is running, or the screen times out.
+  if (!document.hidden) rewakeWorkout();
 });
+async function rewakeWorkout() {
+  if (!('wakeLock' in navigator)) return;
+  try {
+    if (RUN && (!RUN_WAKE || RUN_WAKE.released)) RUN_WAKE = await navigator.wakeLock.request('screen');
+    if (CIRC && (!CIRC_WAKE || CIRC_WAKE.released)) CIRC_WAKE = await navigator.wakeLock.request('screen');
+  } catch (_) {}
+}
 
 let pushTimer = null;
 function queueCloudPush() {   // name kept: saveJSON() and the weight inputs call it
