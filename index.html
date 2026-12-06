@@ -1988,6 +1988,46 @@
      for this card only. */
   .wb-card{--wb-bar:#7aab3a;--wb-bar-dark:#5e8a26}
   /* 30 Nov — option C, two rings */
+  /* This week (7 Dec) */
+  .tw-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:6px;font:600 13px var(--body-f);color:var(--text-dim)}
+  .tw-head .wb-badge{margin-top:0}
+  .tw-row{display:grid;grid-template-columns:84px 1fr auto;align-items:baseline;gap:10px;padding:9px 0;border-bottom:1px solid var(--border)}
+  .tw-lab{font:600 13px var(--body-f);color:var(--text-body)}
+  .tw-val{font:700 20px var(--display);color:var(--text-h);font-variant-numeric:tabular-nums}
+  .tw-val.good{color:var(--green)} .tw-val.bad{color:#c2410c}
+  .tw-sub{font-size:12px;color:var(--text-dim);text-align:right}
+  .tw-cons{margin-top:10px;font-size:12.5px;color:var(--text-body);text-align:center}
+  .tw-days{display:grid;grid-template-columns:repeat(7,1fr);gap:8px;margin-top:12px}
+  .tw-day{display:flex;flex-direction:column;align-items:center;gap:4px;font:600 11px var(--body-f);color:var(--text-dim)}
+  .tw-day.now span{color:var(--text-h)}
+  .tw-bar{position:relative;width:100%;max-width:34px;height:54px;border-radius:7px;background:var(--bg-soft);overflow:hidden}
+  .tw-bar i{position:absolute;left:0;right:0;bottom:0;background:var(--wb-bar,#7aab3a);border-radius:7px 7px 0 0}
+  .tw-bar.over i{background:var(--c-kcalIn,#e2665c)}
+  .tw-bar em{position:absolute;left:0;right:0;bottom:80%;border-top:1.5px dashed color-mix(in srgb, var(--text-dim) 60%, transparent)}  /* the day's target (bar scale = 125%) */
+  .tw-bar.future{background:none;border:1.5px dashed var(--border-md)}
+  .tw-bar.future em{display:none}
+  .tw-bar.skip{opacity:.45}
+  .sc-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:8px}
+  .sc-t{border-radius:14px;padding:12px;background:var(--bg-soft);display:flex;flex-direction:column;min-width:0}
+  .sc-t.good{background:color-mix(in srgb, var(--wb-bar,#7aab3a) 16%, #fff)}
+  .sc-t.bad{background:rgba(226,102,92,.13)}
+  .sc-l{font:700 11px var(--display);letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim)}
+  .sc-t b{font:700 24px/1.15 var(--display);color:var(--text-h);margin-top:4px;font-variant-numeric:tabular-nums;white-space:nowrap}
+  .sc-t b small{font-size:12px;font-weight:600;color:var(--text-dim)}
+  .sc-t.good b{color:var(--wb-bar-dark,#5e8a26)} .sc-t.bad b{color:#c2410c}
+  .sc-s{font-size:11.5px;color:var(--text-dim);margin-top:2px}
+  .wb-badge.mid{background:#fdf0d5;color:#a16207}
+  .sc-days{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin-top:14px}
+  .sc-d{display:flex;flex-direction:column;align-items:center;gap:4px;font:700 11px var(--body-f);color:var(--text-dim)}
+  .sc-d.now span{color:var(--text-h)}
+  .sc-d i{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:800 14px/1 var(--display);font-style:normal;color:#fff;box-sizing:border-box}
+  .sc-d i.ok{background:var(--wb-bar,#7aab3a)} .sc-d i.over{background:var(--c-kcalIn,#e2665c)}
+  .sc-d i.empty{background:var(--bg-soft);border:1.5px solid var(--border-md)}
+  .sc-d i.future{border:1.5px dashed var(--border-md)}
+  .sc-d i.skip{background:var(--bg-soft);color:var(--text-dim)}
+  .sc-d.now i.future{border-color:var(--text-dim)}
+  .sc-key{text-align:center;font-size:11px;color:var(--text-dim);margin-top:8px}
+  .tw-tip{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--bg-soft);font-size:13px;line-height:1.45;color:var(--text-body);text-align:center}
   .wbr-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
   .wbr-col{display:flex;flex-direction:column;align-items:center;min-width:0}
   .wbr{width:100%;max-width:150px;height:auto;display:block}
@@ -3657,7 +3697,7 @@
       stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18l6-6-6-6"/></svg></button>
   </div>
 
-  <div class="section-label">Calories this week</div>
+  <div class="section-label">This week</div>
   <div class="tracker-card wb-card" id="wb-card"></div>
 
   <div class="section-label">Weight</div>
@@ -7503,21 +7543,49 @@ function initAfd() {
   renderAfd();
 }
 
+/* 7 Dec: the AFD week runs Saturday to Friday, like the calorie week and the plan.
+   Stored as afd-sat-<Saturday's date>, index 0 = Sat … 6 = Fri. The old Monday-start
+   keys (afd-YYYY-Wn) are copied across once by migrateAfdSat() and left in place —
+   deleting them would only let the other device's sync bring them back. */
+const AFD_LETTERS = ['S', 'S', 'M', 'T', 'W', 'T', 'F'];
+function afdWeekKey(d = new Date()) { return 'afd-sat-' + isoOf(saturdayOf(d)); }
+function migrateAfdSat() {
+  if (localStorage.getItem('afd-sat-migrated')) return;
+  const keys = [];                                  // collected first: writing below shifts key order
+  for (let i = 0; i < localStorage.length; i++) keys.push(localStorage.key(i));
+  for (const k of keys) {
+    const m = /^afd-(\d{4})-W(\d+)$/.exec(k || '');
+    if (!m) continue;
+    const arr = loadJSON(k, []) || [];
+    const jan4 = new Date(+m[1], 0, 4);
+    const mon = new Date(jan4); mon.setDate(jan4.getDate() - ((jan4.getDay() + 6) % 7) + (+m[2] - 1) * 7);
+    arr.forEach((on, j) => {
+      if (!on) return;
+      const day = new Date(mon); day.setDate(mon.getDate() + j);     // old index 0 = Monday
+      const nk = afdWeekKey(day);
+      const cur = loadJSON(nk, [false, false, false, false, false, false, false]);
+      cur[(day.getDay() + 1) % 7] = true;                            // Sat 0 … Fri 6
+      saveJSON(nk, cur);
+    });
+  }
+  localStorage.setItem('afd-sat-migrated', '1');
+}
 function renderAfd() {
   const target = getTargets().afd;
   document.getElementById('afd-target-label').textContent = target;
 
-  const wk = getWeekKey();
-  const state = loadJSON('afd-' + wk, [false, false, false, false, false, false, false]);
+  migrateAfdSat();
+  const wk = afdWeekKey();
+  const state = loadJSON(wk, [false, false, false, false, false, false, false]);
   const grid = document.getElementById('afd-grid');
   grid.innerHTML = '';
   state.forEach((on, i) => {
     const cell = document.createElement('div');
     cell.className = 'week-cell' + (on ? ' on' : '');
-    cell.innerHTML = `<span class="wc-d">${DAY_LETTERS[i]}</span><span class="wc-mark">✓</span>`;
+    cell.innerHTML = `<span class="wc-d">${AFD_LETTERS[i]}</span><span class="wc-mark">✓</span>`;
     cell.addEventListener('click', () => {
       state[i] = !state[i];
-      saveJSON('afd-' + wk, state);
+      saveJSON(wk, state);
       renderAfd();
     });
     grid.appendChild(cell);
@@ -7526,9 +7594,8 @@ function renderAfd() {
 }
 
 function resetWeek(type) {
-  const wk = getWeekKey();
   if (type === 'afd') {
-    saveJSON('afd-' + wk, [false, false, false, false, false, false, false]);
+    saveJSON(afdWeekKey(), [false, false, false, false, false, false, false]);
     renderAfd();
   }
 }
@@ -10126,7 +10193,100 @@ function wbBreakdownHTML(d) {
 /* The card (rebuilt 27 Nov). Keeps the 1,800 / 2,400 week budget for "left today" — that is
    what he eats to — and puts maintenance beside it, so he can see each day whether he was
    under it, by how much, and what the week adds up to in kg (7,700 cal = 1 kg). */
+/* ══════════ This week — 7 Dec (replaces the two-ring card on screen) ══════════
+   A coach reads four things: the scale trend, average calories, protein, and consistency.
+   Maintenance maths, banked calories and "calories say ≈ kg" were estimates stacked on
+   estimates and invited second-guessing, so they sit behind Details now (wbDaysHTML).
+   Averages use FINISHED, non-skipped, logged days — today is half a day and would drag
+   them down; if no day is finished yet, today stands in. */
+let TW_OPEN = false;
+function toggleTwOpen() { TW_OPEN = !TW_OPEN; renderWeekBudget(); }
 function renderWeekBudget() {
+  const el = document.getElementById('wb-card');
+  if (!el) return;
+  const b = weekEnergy(viewDate());
+  WB_LAST = b;
+  const fmt = n => Math.round(n).toLocaleString('en-AU');
+  const isThisWeek = b.days.some(d => d.today);
+  const T = getTargets();
+
+  // Scale — same basis as the Weight card: trend change over the last 7 days, vs goal pace.
+  const ws = weightSeries(), wplan = weightPlan();
+  const wkEnd = isThisWeek ? todayKey() : b.days[6].iso;
+  let endI = -1; ws.forEach((e, k) => { if (e.date <= wkEnd) endI = k; });
+  const cut = endI >= 0 ? isoOffsetFrom(ws[endI].date, -7) : null;
+  let baseI = -1; ws.forEach((e, k) => { if (cut && e.date <= cut) baseI = k; });
+  const scaleKg = baseI >= 0 && endI > baseI ? trendAt(ws, baseI) - trendAt(ws, endI) : null;   // + = lost
+  const need = b.goal && b.goal.need > 0 ? b.goal.need : (wplan && wplan.needPerWeek > 0 ? wplan.needPerWeek : null);
+  const pace = wplan && wplan.pace != null ? -wplan.pace : null;
+  const onTrack = need != null && pace != null ? pace >= need : null;
+
+  // Calories and protein — averages over the days that count.
+  let use = b.days.filter(d => d.past && !d.untracked && d.eaten != null);
+  if (!use.length) use = b.days.filter(d => d.today && d.eaten);
+  const avg = f => use.length ? use.reduce((a, d) => a + f(d), 0) / use.length : null;
+  const calAvg = avg(d => d.eaten), calTgt = avg(d => d.base);
+  const protOf = d => Number((getFitnessData(d.iso) || {}).protein) || 0;
+  const protAvg = avg(protOf), protTgt = Number(T.protein) || 158;
+
+  // Movement: workouts against the plan, and average daily steps (finished days; today if none).
+  let stepDays = b.days.filter(d => d.past && (getFitnessData(d.iso) || {}).steps > 0);
+  if (!stepDays.length) stepDays = b.days.filter(d => d.today && (getFitnessData(d.iso) || {}).steps > 0);
+  const stepAvg = stepDays.length ? stepDays.reduce((a, d) => a + Number(getFitnessData(d.iso).steps), 0) / stepDays.length : null;
+  const stepTgt = Number(T.steps) || 10000;
+  let woDone = 0, woPlanned = 0;
+  try {
+    const plan = getPlan(saturdayOf(new Date(b.days[0].iso + 'T12:00:00')));
+    const rows = Object.entries(plan.days || {}).filter(([, r]) => r && r.type && !/rest/i.test(r.type));
+    woPlanned = rows.length;
+    woDone = isThisWeek ? new Set(weekActivities().map(a => a.date)).size : rows.filter(([, r]) => r.done).length;
+    // On plan "so far": sessions planned up to today.
+    var woDue = rows.filter(([iso]) => iso <= todayKey()).length;
+  } catch (e) { var woDue = 0; }
+
+  /* Four tiles, each green or red. Thresholds: scale at or ahead of goal pace; calories within
+     50 of the average target; protein at 90%+ of target; movement = workouts due so far done
+     AND steps at 85%+ of target. Grey when there is nothing to judge yet. */
+  const tile = (lab, big, sub, ok) => '<div class="sc-t ' + (ok == null ? '' : ok ? 'good' : 'bad') + '"><span class="sc-l">' + lab + '</span><b>' + big + '</b><span class="sc-s">' + sub + '</span></div>';
+  const scaleOk = scaleKg == null || need == null ? null : scaleKg >= need;
+  const calOk = calAvg == null ? null : calAvg <= calTgt + 50;
+  const protOk = protAvg == null ? null : protAvg >= protTgt * 0.9;
+  const moveOk = (woDue === 0 && stepAvg == null) ? null : (woDone >= woDue && (stepAvg == null || stepAvg >= stepTgt * 0.85));
+  const scaleTxt = scaleKg == null ? '—' : (Math.abs(scaleKg) < 0.05 ? '0.0' : (scaleKg > 0 ? '−' : '+') + Math.abs(scaleKg).toFixed(1)) + ' kg';
+  const tiles = tile('Scale', scaleTxt, need != null ? '7 days · need −' + need.toFixed(1) + '/wk' : '7-day trend', scaleOk)
+    + tile('Calories', calAvg == null ? '—' : fmt(calAvg), 'avg · target ' + (calTgt ? fmt(calTgt) : '—'), calOk)
+    + tile('Protein', protAvg == null ? '—' : fmt(protAvg) + ' g', 'avg · target ' + fmt(protTgt) + ' g', protOk)
+    + tile('Movement', woDone + (woPlanned ? ' / ' + woPlanned : '') + ' <small>workouts</small>',
+           (stepAvg == null ? 'no steps yet' : fmt(stepAvg) + ' steps avg') + ' / ' + (stepTgt / 1000) + 'k', moveOk);
+  const judged = [scaleOk, calOk, protOk, moveOk].filter(x => x != null);
+  const hits = judged.filter(Boolean).length;
+  const status = judged.length ? '<span class="wb-badge ' + (hits === judged.length ? 'up' : hits >= judged.length / 2 ? 'mid' : 'dn') + '">'
+    + hits + ' of ' + judged.length + ' on target</span>' : '';
+
+  // Day dots: ✓ on target, + over, empty grey = nothing logged, dashed = to come, – skipped.
+  const L = ['S','S','M','T','W','T','F'];
+  const dots = b.days.map((d, i) => {
+    let cls, mark = '';
+    if (d.untracked) { cls = 'skip'; mark = '–'; }
+    else if (!d.past && !d.today) cls = 'future';
+    else if (!d.eaten) cls = d.today ? 'future' : 'empty';
+    else if (d.eaten > d.base + 50) { cls = 'over'; mark = '+'; }
+    else { cls = 'ok'; mark = '✓'; }
+    return '<div class="sc-d' + (d.today ? ' now' : '') + '"><i class="' + cls + '">' + mark + '</i><span>' + L[i] + '</span></div>';
+  }).join('');
+
+  let tip = '';
+  if (scaleOk === false) tip = '<div class="tw-tip">Scale is behind the goal pace. Cut about 150 cal a day or add a walk — then give it two weeks.</div>';
+  el.innerHTML = '<div class="tw-head"><span>' + new Date(b.days[0].iso + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' })
+      + ' – ' + new Date(b.days[6].iso + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) + '</span>' + status + '</div>'
+    + '<div class="sc-grid">' + tiles + '</div>'
+    + '<div class="sc-days">' + dots + '</div>'
+    + '<div class="sc-key">✓ on target · + over · empty = not logged</div>'
+    + tip
+    + '<button class="wbr-more" onclick="toggleTwOpen()">Details ' + (TW_OPEN ? '▴' : '▾') + '</button>'
+    + (TW_OPEN ? wbDaysHTML(b) : '');
+}
+function renderWeekBudgetRings() {
   /* 30 Nov — option C: two rings. Left = calories left today against the week budget;
      right = kg lost this week against the goal's weekly pace (faded = what eating to budget
      to Friday adds). Everything else — each day, maintenance breakdown, "didn't track" —
