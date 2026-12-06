@@ -8725,10 +8725,11 @@ function renderMealSlots(date) {
 function untrackedHTML(date) {
   if (date >= todayKey()) return '';
   const fd = getFitnessData(date) || {};
-  if (getMeals(date).length) return '';
+  const some = getMeals(date).length > 0;
   return fd.untracked
     ? '<div class="untracked on">Skipped — left out of this week’s numbers <button class="wbd-btn" onclick="setUntracked(\'' + date + '\',false)">Undo</button></div>'
-    : '<div class="untracked">Didn’t log food this day? <button class="wbd-btn" onclick="setUntracked(\'' + date + '\',true)">Skip day</button></div>';
+    : '<div class="untracked">' + (some ? 'Didn’t log everything this day?' : 'Didn’t log food this day?')
+      + ' <button class="wbd-btn" onclick="setUntracked(\'' + date + '\',true)">Skip day</button></div>';
 }
 
 function delMealEntry(date, id) {
@@ -9583,7 +9584,7 @@ function addMeal(date, entry) {
 
   if (i >= 0) { row.revised = Date.now(); list[i] = row; } else list.push(row);
   d.meals = list;
-  if (d.untracked) d.untracked = null;     // logging food on a "didn't track" day un-marks it
+  if (d.untracked && i < 0 && list.length === 1) d.untracked = null;   // first food on an empty skipped day un-marks it
   saveFitnessDataForDate(date, d);
   syncMealTotals(date);
   if (!row.groups) scheduleGroupTagging();
@@ -9802,7 +9803,7 @@ function weekBudgetDays(dateIso) {
     const v = ml.length ? ml.reduce((a, m) => a + (Number(m.kcal) || 0), 0) : fd.kcalIn;
     out.push({ iso, dow, base, eaten: (v == null || v === '') ? null : Number(v),
                past: iso < today, today: iso === today,
-               untracked: !!fd.untracked && !ml.length && iso < today });   // marked "didn't track"
+               untracked: !!fd.untracked && iso < today });   // marked skipped — empty OR partly logged (7 Dec)
 
   }
   return out;
@@ -9811,14 +9812,16 @@ function weekBudget(dateIso) {
   const days = weekBudgetDays(dateIso);
   const budget = days.reduce((a, d) => a + d.base, 0);
   // Spent: past days (unlogged at target) plus whatever is logged today.
-  const spentPast = days.filter(d => d.past).reduce((a, d) => a + (d.eaten != null ? d.eaten : d.base), 0);
+  // A skipped day counts at budget even if part of it was logged — the logged part is not the day.
+  const spentOf = d => (d.untracked || d.eaten == null) ? d.base : d.eaten;
+  const spentPast = days.filter(d => d.past).reduce((a, d) => a + spentOf(d), 0);
   const rest = days.filter(d => !d.past);                     // today and later
   const restBase = rest.reduce((a, d) => a + d.base, 0);
   const left = budget - spentPast;
   const scale = restBase ? left / restBase : 0;
   days.forEach(d => { d.allow = d.past ? d.base : Math.max(0, Math.round(d.base * scale)); });
   const eatenAll = days.reduce((a, d) => a + (d.eaten || 0), 0);
-  const banked = days.filter(d => d.past).reduce((a, d) => a + (d.base - (d.eaten != null ? d.eaten : d.base)), 0);
+  const banked = days.filter(d => d.past).reduce((a, d) => a + (d.base - spentOf(d)), 0);
   return { days, budget, eatenAll, spentPast, left, banked,
            unlogged: days.filter(d => d.past && d.eaten == null && !d.untracked).length,
            untracked: days.filter(d => d.untracked) };
@@ -10225,7 +10228,9 @@ function wbDaysHTML(b) {
       act = '<button class="wbd-btn" onclick="event.stopPropagation();setUntracked(\'' + d.iso + '\',false)">Undo</button>'; }
     else if (d.past && d.eaten == null) { fig = '<span class="wbd-dim">Nothing logged · counted at ' + fmt(d.base) + '</span>';
       act = '<button class="wbd-btn" onclick="event.stopPropagation();setUntracked(\'' + d.iso + '\',true)">Skip</button>'; }
-    else if (d.past || d.today) fig = fmt(d.eaten || 0) + ' <span class="wbd-dim">/ ' + fmt(d.allow) + '</span>';
+    else if (d.past) { fig = fmt(d.eaten || 0) + ' <span class="wbd-dim">/ ' + fmt(d.allow) + '</span>';
+      act = '<button class="wbd-btn" onclick="event.stopPropagation();setUntracked(\'' + d.iso + '\',true)">Skip</button>'; }
+    else if (d.today) fig = fmt(d.eaten || 0) + ' <span class="wbd-dim">/ ' + fmt(d.allow) + '</span>';
     else fig = '<span class="wbd-dim">' + fmt(d.allow) + ' budget</span>';
     const kg = d.untracked || (!d.past && !d.today) ? '' : (() => { const v = d.past ? d.deficit : d.planDeficit;
       return '<span class="wbd-kg ' + (v >= 0 ? 'good' : 'bad') + '">' + (v >= 0 ? '−' : '+') + (Math.abs(v) / 7700).toFixed(2) + ' kg</span>'; })();
