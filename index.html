@@ -2900,6 +2900,26 @@
   .k-ing { list-style: none; padding-left: 14px !important; }
   .k-ing li { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 3px 0; }
   .k-ing-t { flex: 1; min-width: 0; }
+  .k-amt { width: 58px; height: 30px; margin-right: 4px; padding: 0 6px; text-align: center; font: 700 14px var(--display);
+    border: 1.5px solid var(--border-md); border-radius: 8px; background: var(--bg-card); color: var(--text-h); font-variant-numeric: tabular-nums; }
+  .k-amt:focus { outline: none; border-color: var(--lime-dark); }
+  .sub-for { font-size: 13px; color: var(--text-body); line-height: 1.45; margin-bottom: 10px; }
+  .sub-search { display: flex; gap: 8px; }
+  .sub-search input { flex: 1; min-width: 0; height: 44px; padding: 0 12px; border: 1.5px solid var(--border-md); border-radius: var(--r-sm); font: inherit; background: var(--bg-card); }
+  .sub-search .solid-btn { height: 44px; padding: 0 16px; }
+  .sub-tools { display: flex; gap: 8px; margin-top: 8px; }
+  .sub-tools .ghost-btn { flex: 1; height: 40px; display: flex; align-items: center; justify-content: center; cursor: pointer; }
+  .sub-msg { margin-top: 10px; font-size: 13px; color: var(--text-dim); }
+  .sub-list { margin-top: 10px; display: flex; flex-direction: column; gap: 6px; max-height: 46vh; overflow-y: auto; }
+  .sub-row { text-align: left; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--r-sm); background: var(--bg-card); cursor: pointer; font: inherit; }
+  .sub-row b { display: block; font-size: 14px; } .sub-row span { font-size: 12px; color: var(--text-dim); }
+  .sub-pick { margin-top: 12px; padding: 12px; border-radius: var(--r-md); background: var(--bg-soft); }
+  .sub-name { font-weight: 700; } .sub-per { font-size: 12.5px; color: var(--text-dim); margin-top: 2px; }
+  .sub-amt { display: flex; align-items: center; gap: 8px; margin-top: 10px; font-size: 13.5px; flex-wrap: wrap; }
+  .sub-amt input { width: 80px; height: 40px; text-align: center; font: 700 16px var(--display); border: 1.5px solid var(--border-md); border-radius: var(--r-sm); background: var(--bg-card); }
+  .sub-amt select { height: 40px; border-radius: var(--r-sm); border: 1.5px solid var(--border-md); background: var(--bg-card); padding: 0 8px; font: inherit; }
+  .sub-prev { margin-top: 8px; font-size: 13px; font-weight: 600; color: var(--text-h); }
+  .sub-use { width: 100%; margin-top: 10px; height: 46px; }
   .k-swap { flex: none; width: 30px; height: 28px; border-radius: var(--r-sm); border: 1px solid var(--border);
     background: var(--bg-card); color: var(--text-body); cursor: pointer; font-size: 14px; line-height: 1; }
   .k-ing-k { font-size: 11.5px; color: var(--text-dim); font-variant-numeric: tabular-nums; min-width: 34px; text-align: right; }
@@ -5334,16 +5354,22 @@ function recipeCardHTML(r, i) {
               // this time only — and the figures move with it. Needs per-ingredient figures
               // (r.items); until those arrive the row works the old way, through the coach.
               const adj = recipeAdj(r, j), sub = (r._sub || {})[j];
-              const txt = sub ? sub.text : scaleIngredient(x, factor * (adj || 1));
               const kc = live.hasItems ? Math.round((sub ? sub.m.kcal || 0 : (r.items[j].kcal || 0) * adj) * factor) : null;
-              return '<li class="' + (adj === 0 && !sub ? 'out' : '') + (sub || adj !== 1 ? ' chg' : '') + '"><span class="k-ing-t">' + esc(txt)
+              // 8 Dec: the amount is a box he types into (g, ml, tsp — whatever the line uses),
+              // not − / + in 25% jumps. Lines with no leading number keep their text.
+              const lead = !sub && live.hasItems ? leadAmount(x) : null;
+              const body = sub ? esc(scaleIngredient(sub.text, factor))
+                : lead ? '<input class="k-amt" inputmode="decimal" value="' + esc(amtStr(lead.v * factor * adj)) + '"'
+                    + ' onchange="setIngAmt(' + i + ',' + j + ',this.value)" onclick="event.stopPropagation()" aria-label="Amount">'
+                    + esc(x.slice(lead.len))
+                : esc(scaleIngredient(x, factor * (adj || 1)));
+              return '<li class="' + (adj === 0 && !sub ? 'out' : '') + (sub || adj !== 1 ? ' chg' : '') + '"><span class="k-ing-t">' + body
                 + (sub ? ' <em>swap</em>' : adj === 0 ? ' <em>left out</em>' : '') + '</span>'
                 + (kc != null ? '<span class="k-ing-k">' + kc + '</span>' : '')
-                + (live.hasItems && !sub ? '<button class="k-step" onclick="bumpIng(' + i + ',' + j + ',-1)" aria-label="Less">−</button>'
-                    + '<button class="k-step" onclick="bumpIng(' + i + ',' + j + ',1)" aria-label="More">+</button>' : '')
                 + '<button class="k-swap" onclick="toggleSwap(' + i + ',' + j + ')" aria-label="Swap or find alternatives">⇄</button>'
                 + (r._swap === j ? '<div class="k-swap-row">'
-                    + (live.hasItems ? '<button class="qchip" onclick="swapTemp(' + i + ',' + j + ')">Swap this time…</button>' : '')
+                    + (live.hasItems ? '<button class="qchip" onclick="openSubSheet(' + i + ',' + j + ')">Substitute…</button>'
+                      + (adj !== 0 || sub ? '<button class="qchip" onclick="leaveOutLocal(' + i + ',' + j + ')">Leave it out</button>' : '') : '')
                     + (i === -1 ? '' : '<button class="qchip" onclick="askAlternatives(' + i + ',' + j + ')">Suggest alternatives</button>')
                     + (live.hasItems ? '' : '<button class="qchip" onclick="swapFor(' + i + ',' + j + ')">Swap for…</button>'
                       + '<button class="qchip" onclick="leaveOut(' + i + ',' + j + ')">Leave it out</button>')
@@ -5450,6 +5476,178 @@ async function fetchRecipeItems(i) {
     }
     saveChat(); rerenderKeepScroll();
   } catch (e) { console.warn('recipe items', e); }
+}
+/* ── Typed amounts and substitutes (8 Dec) ──────────────────────────────────── */
+function leadAmount(text) {
+  const FR = { '¼': .25, '½': .5, '¾': .75, '⅓': 1 / 3, '⅔': 2 / 3, '⅛': .125 };
+  const m = /^\s*(?:(\d+)\s+(\d+)\/(\d+)|(\d+)\/(\d+)|(\d+(?:\.\d+)?)(?:\s*([¼½¾⅓⅔⅛]))?|([¼½¾⅓⅔⅛]))/.exec(String(text || ''));
+  if (!m) return null;
+  let v;
+  if (m[1]) v = +m[1] + m[2] / m[3];
+  else if (m[4]) v = m[4] / m[5];
+  else if (m[6]) v = +m[6] + (m[7] ? FR[m[7]] : 0);
+  else v = FR[m[8]];
+  return v ? { v: v, len: m[0].length } : null;
+}
+function amtStr(v) { return String(Math.round(v * 100) / 100); }
+function setIngAmt(i, j, val) {
+  const m = recipeMsg(i); if (!m) return;
+  const r = m.recipe, lead = leadAmount(r.ingredients[j]);
+  const t = String(val || '').trim();
+  const nv = t === '' || t === '0' ? 0 : (leadAmount(t) || {}).v;
+  if (!lead || nv == null || isNaN(nv)) { rerenderKeepScroll(); return; }
+  const factor = (r._makes || r.serves || 1) / (r.serves || 1);
+  r._adj = Object.assign({}, r._adj);
+  r._adj[j] = Math.max(0, Math.min(20, nv / (lead.v * factor)));
+  if (Math.abs(r._adj[j] - 1) < 0.001) delete r._adj[j];
+  saveChat(); rerenderKeepScroll();
+}
+function leaveOutLocal(i, j) {
+  const m = recipeMsg(i); if (!m) return;
+  const r = m.recipe;
+  r._adj = Object.assign({}, r._adj, { [j]: 0 });
+  if (r._sub) delete r._sub[j];
+  r._swap = null; saveChat(); rerenderKeepScroll();
+}
+/* Substitute sheet: Search · Scan barcode · Photo of the nutrition label · or describe it.
+   A packet gives figures per 100 g/ml (or per serving); he says how much goes in the
+   recipe AS WRITTEN, and that replaces the ingredient for this time only (r._sub[j]). */
+let SUB = null;
+function openSubSheet(i, j) {
+  const m = recipeMsg(i); if (!m) return;
+  m.recipe._swap = null;
+  SUB = { i: i, j: j, results: null, product: null, est: null, msg: '' };
+  let el = document.getElementById('sub-sheet');
+  if (!el) {
+    el = document.createElement('div');
+    el.className = 'meal-sheet'; el.id = 'sub-sheet';
+    el.onclick = e => { if (e.target === el) closeSubSheet(); };
+    el.innerHTML = '<div class="meal-sheet-card"><div class="meal-sheet-head"><div class="meal-sheet-title">Substitute</div>'
+      + '<button class="meal-del" onclick="closeSubSheet()" aria-label="Close">&times;</button></div><div id="sub-body"></div></div>';
+  }
+  document.body.appendChild(el);      // last in the body, so it sits over the recipe sheet too
+  el.hidden = false;
+  renderSub();
+  rerenderKeepScroll();
+  setTimeout(() => { const q = document.getElementById('sub-q'); if (q) q.focus(); }, 50);
+}
+function closeSubSheet() { const el = document.getElementById('sub-sheet'); if (el) el.hidden = true; SUB = null; }
+function subOrig() { const m = recipeMsg(SUB.i); return m ? ingName(SUB.i, SUB.j) : ''; }
+function subDefaultAmt() {
+  const m = recipeMsg(SUB.i); if (!m) return { v: 100, u: 'g' };
+  const x = m.recipe.ingredients[SUB.j], lead = leadAmount(x);
+  const u = lead ? (/^\s*(g|grams?|ml)\b/i.exec(x.slice(lead.len)) || [])[1] : null;
+  return lead && u ? { v: lead.v, u: /ml/i.test(u) ? 'ml' : 'g' } : { v: 100, u: 'g' };
+}
+function renderSub() {
+  const el = document.getElementById('sub-body'); if (!el || !SUB) return;
+  const m = recipeMsg(SUB.i);
+  const fig = n => n ? [n.kcal != null ? Math.round(n.kcal) + ' cal' : null, n.protein != null ? n.protein + 'P' : null,
+    n.fat != null ? n.fat + 'F' : null, n.carbs != null ? n.carbs + 'C' : null].filter(Boolean).join(' · ') : '—';
+  let h = '<div class="sub-for">Instead of <b>' + esc(subOrig()) + '</b> · this time only'
+    + (m && m.recipe.serves ? ' · amounts for the recipe as written (makes ' + m.recipe.serves + ')' : '') + '</div>'
+    + '<div class="sub-search"><input id="sub-q" placeholder="Search a food, or describe it (30g feta)" '
+    + 'onkeydown="if(event.key===\'Enter\')subSearch()"><button class="solid-btn" onclick="subSearch()">Search</button></div>'
+    + '<div class="sub-tools"><button class="ghost-btn" onclick="subScan()">Scan barcode</button>'
+    + '<label class="ghost-btn">Photo of label<input type="file" accept="image/*" capture="environment" hidden onchange="subLabel(this)"></label></div>';
+  if (SUB.msg) h += '<div class="sub-msg">' + SUB.msg + '</div>';
+  if (SUB.product) {
+    const p = SUB.product, d = SUB.amt || subDefaultAmt();
+    const per100 = !!p.per100;
+    h += '<div class="sub-pick"><div class="sub-name">' + esc([p.brand, p.name].filter(Boolean).join(' · ')) + '</div>'
+      + '<div class="sub-per">' + (per100 ? 'Per 100 g/ml: ' + fig(p.per100) : 'Per serving' + (p.serving ? ' (' + esc(p.serving) + ')' : '') + ': ' + fig(p.perServing)) + '</div>'
+      + '<div class="sub-amt">How much in the recipe? <input id="sub-amt" inputmode="decimal" value="' + esc(amtStr(per100 ? d.v : (SUB.amt ? d.v : 1))) + '" oninput="subPreview()">'
+      + (per100 ? '<select id="sub-unit" onchange="subPreview()"><option' + (d.u === 'g' ? ' selected' : '') + '>g</option><option' + (d.u === 'ml' ? ' selected' : '') + '>ml</option></select>'
+               : '<span>serving(s)</span>') + '</div>'
+      + '<div class="sub-prev" id="sub-prev"></div>'
+      + '<button class="solid-btn sub-use" onclick="subUse()">Use this</button></div>';
+  } else if (SUB.est) {
+    const it = SUB.est;
+    h += '<div class="sub-pick"><div class="sub-name">' + esc(it.name) + '</div><div class="sub-per">' + esc(it.qty || it.basis || '') + ' · estimate</div>'
+      + '<div class="sub-prev">' + fig(it) + '</div><button class="solid-btn sub-use" onclick="subUse()">Use this</button></div>';
+  } else if (SUB.results) {
+    h += SUB.results.length ? '<div class="sub-list">' + SUB.results.map((p, k) => '<button class="sub-row" onclick="subPick(' + k + ')">'
+        + '<b>' + esc(p.name) + '</b><span>' + esc([p.brand, p.per100 ? fig(p.per100) + ' per 100' : p.perServing ? fig(p.perServing) + ' per serving' : ''].filter(Boolean).join(' · ')) + '</span></button>').join('') + '</div>'
+      : '<div class="sub-msg">No packets found — describe it instead (e.g. "30g fetta").</div>';
+  }
+  el.innerHTML = h;
+  if (SUB.product) subPreview();
+}
+function subFigures() {
+  const p = SUB.product; if (!p) return SUB.est;
+  const a = Number((leadAmount((document.getElementById('sub-amt') || {}).value) || {}).v) || 0;
+  const n = p.per100 || p.perServing, f = p.per100 ? a / 100 : a, out = {};
+  R_KEYS.forEach(k => { out[k] = Math.round((Number(n[k]) || 0) * f * 10) / 10; });
+  return out;
+}
+function subPreview() {
+  const el = document.getElementById('sub-prev'); if (!el) return;
+  const f = subFigures();
+  el.textContent = f ? 'That adds ' + Math.round(f.kcal) + ' cal · ' + f.protein + 'g P · ' + f.fat + 'g F · ' + f.carbs + 'g C to the recipe' : '';
+}
+async function subSearch() {
+  const q = ((document.getElementById('sub-q') || {}).value || '').trim();
+  if (q.length < 2 || !SUB) return;
+  SUB.product = null; SUB.est = null; SUB.results = null;
+  if (looksLikeDescription(q)) {
+    SUB.msg = 'Working out “' + esc(q) + '”…'; renderSub();
+    try {
+      const j = await foodApi('/food/estimate?q=' + encodeURIComponent(q));
+      if (!j.item) throw new Error(j.error || 'no estimate');
+      SUB.est = j.item; SUB.est.qty = SUB.est.qty || q; SUB.est._q = q; SUB.msg = '';
+    } catch (e) { SUB.msg = 'Could not work that out — ' + esc(String(e.message || e)); }
+    renderSub(); return;
+  }
+  SUB.msg = 'Searching…'; renderSub();
+  try {
+    const j = await foodApi('/food/search?q=' + encodeURIComponent(q));
+    SUB.results = (j.results || []).filter(p => p.per100 || p.perServing); SUB.msg = '';
+  } catch (e) { SUB.msg = 'Search failed — ' + esc(String(e.message || e)); }
+  renderSub();
+  const qi = document.getElementById('sub-q'); if (qi) qi.value = q;
+}
+function subPick(k) { if (!SUB || !SUB.results) return; SUB.product = SUB.results[k]; SUB.amt = null; SUB.msg = ''; renderSub(); }
+function subScan() {
+  if (!SUB) return;
+  openScanner(async code => {
+    const c = String(code || '').replace(/\D/g, '');
+    if (!SUB) return;
+    SUB.msg = 'Looking up ' + esc(c) + '…'; SUB.product = null; SUB.est = null; renderSub();
+    try {
+      const j = await foodApi('/food/barcode?code=' + encodeURIComponent(c));
+      if (!j.product || !(j.product.per100 || j.product.perServing)) SUB.msg = 'That barcode is not in Open Food Facts — try Photo of label.';
+      else { SUB.product = j.product; SUB.msg = ''; }
+    } catch (e) { SUB.msg = 'Lookup failed — ' + esc(String(e.message || e)); }
+    renderSub();
+  });
+}
+async function subLabel(input) {
+  if (!input.files || !input.files[0] || !SUB) return;
+  const file = input.files[0]; input.value = '';
+  SUB.msg = 'Reading the label…'; SUB.product = null; SUB.est = null; renderSub();
+  try {
+    const dataUrl = await downscaleImage(file, 1280, 0.75);      // labels need to stay legible
+    const j = await foodApi('/food/photo', { method: 'POST', headers: coachHeaders(),
+      body: JSON.stringify({ image: dataUrl, mode: 'label' }) });
+    if (!j.product || !(j.product.per100 || j.product.perServing)) throw new Error(j.error || 'could not read the panel');
+    SUB.product = j.product; SUB.msg = '';
+  } catch (e) { SUB.msg = 'Could not read that label — ' + esc(String(e.message || e)) + '. Try a straighter, closer photo.'; }
+  renderSub();
+}
+function subUse() {
+  if (!SUB) return;
+  const m = recipeMsg(SUB.i); if (!m) return closeSubSheet();
+  const r = m.recipe, f = subFigures(); if (!f) return;
+  let text;
+  if (SUB.product) {
+    const a = ((document.getElementById('sub-amt') || {}).value || '').trim();
+    const u = SUB.product.per100 ? (document.getElementById('sub-unit') || {}).value || 'g' : ' serving(s)';
+    text = a + u + ' ' + [SUB.product.brand, SUB.product.name].filter(Boolean).join(' ');
+  } else text = SUB.est._q || ((SUB.est.qty ? SUB.est.qty + ' ' : '') + SUB.est.name);
+  r._sub = Object.assign({}, r._sub, { [SUB.j]: { text: text, m: f } });
+  if (r._adj) delete r._adj[SUB.j];
+  saveChat(); closeSubSheet(); rerenderKeepScroll();
+  if (typeof toast === 'function') toast('Swapped in ' + text);
 }
 /* Scale the amount at the front of an ingredient line: "300ml skim milk", "1½ cups oats",
    "1/2 tsp salt", "2 eggs". Only the leading number moves — "1 medium apple" doubled is
@@ -5604,10 +5802,22 @@ function chatForApi(list) {
         started writing them itself and the reply doubled up. Those lines stay out. */
   const today = todayKey();
   const dayTag = d => new Date(d + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
+  /* 8 Dec: every user message is stamped with when it was sent, and the newest with
+     "now" — the coach was reading last night's message as if it had just arrived. Coach
+     replies from an earlier day get the same day tag so a "Today" heading in yesterday's
+     review is not read as today. */
+  const timeTag = ms => new Date(ms).toLocaleTimeString('en-AU', { hour: 'numeric', minute: '2-digit' });
   const out = [];
-  list.filter(m => !m.system).forEach(m => {
+  const msgs = list.filter(m => !m.system && !m.err && !/^Couldn.t reach the coach\./.test(m.content || ''));   // the app's own error notes are not the coach talking
+  let lastUser = -1; msgs.forEach((m, i) => { if (m.role === 'user') lastUser = i; });
+  msgs.forEach((m, i) => {
     let c = m.content;
-    if (m.role === 'user' && m.day && m.day !== today) c = '[sent ' + dayTag(m.day) + ', not today] ' + c;
+    const when = m.day ? dayTag(m.day) + (m.at ? ', ' + timeTag(m.at) : '') : '';
+    if (m.role === 'user') {
+      if (i === lastUser) c = '[sent now · ' + dayTag(today) + ', ' + timeTag(m.at || Date.now()) + '] ' + c;
+      else if (m.day && m.day !== today) c = '[sent ' + when + ' · NOT today] ' + c;
+      else if (m.at) c = '[sent ' + timeTag(m.at) + ' today] ' + c;
+    } else if (m.day && m.day !== today) c = '[reply from ' + dayTag(m.day) + ' · NOT today] ' + c;
     if (m.recipe) {
       const r = Object.assign({}, m.recipe);
       ['_serves', '_swap', '_open', '_adj', '_sub', '_itemsReq', 'items'].forEach(k => delete r[k]);
@@ -12518,7 +12728,7 @@ async function sendChat() {
   const text = ta.value.trim();
   if (!text && !SHOTS.length) return;
   const images = SHOTS.slice();
-  CHAT.push({ role: 'user', day: todayKey(), content: text || '(photo)', images });
+  CHAT.push({ role: 'user', day: todayKey(), at: Date.now(), content: text || '(photo)', images });
   SHOTS = []; renderShots(); ta.value = ''; ta.style.height = ''; ta.style.overflowY = 'hidden';
   if (window.chatComposeMode) chatComposeMode();
   saveChat(); renderChat();
@@ -12547,7 +12757,7 @@ async function sendChat() {
         else if (j.patch[k] === undefined) j.patch[k] = salv.patch[k];
       });
     }
-    const amsg = { role: 'assistant', day: todayKey(), content: j.reply || '(no reply)' };
+    const amsg = { role: 'assistant', day: todayKey(), content: String(j.reply || '(no reply)').replace(/^\s*\[(sent|reply from)[^\]]*\]\s*/i, '') };
     if (j.recipe && j.recipe.name) amsg.recipe = Object.assign({}, j.recipe, { _serves: 1 });
     const autoSave = !!(amsg.recipe && amsg.recipe.save);
     if (amsg.recipe) delete amsg.recipe.save;
@@ -12581,14 +12791,14 @@ async function sendChat() {
       }
     }
     if (j.patch) {
-      const applied = applyCoachPatch(j.patch);
+      const applied = applyCoachPatch(j.patch, text);
       CHAT.push({ role: 'assistant', day: todayKey(), system: true,
         content: applied.length ? '✓ Logged — ' + applied.join('; ')
                                 : '⚠ The coach sent an update but nothing changed. Target day: ' + patchDays(j.patch) });
     }
   } catch (err) {
     COACH_VERIFIED = false; COACH_LAST_ERR = explainFetchError(err);
-    CHAT.push({ role: 'assistant', day: todayKey(), content: "Couldn't reach the coach.\n\n" + COACH_LAST_ERR + "\n\nYour message is saved." });
+    CHAT.push({ role: 'assistant', day: todayKey(), err: true, content: "Couldn't reach the coach.\n\n" + COACH_LAST_ERR + "\n\nYour message is saved." });
   } finally { typingOn(false); saveChat(); renderChat(); }
 }
 /* A phone on patchy signal drops a request now and then, and he was having to resend by
@@ -12596,7 +12806,7 @@ async function sendChat() {
    nothing is written until a reply arrives, so a lost reply has logged nothing. Only a
    network failure or a timeout retries — a real answer from the worker, even an error,
    is final. 90 seconds is well past a slow photo reply. */
-async function fetchRetry(url, opts, tries = 2) {
+async function fetchRetry(url, opts, tries = 4) {
   /* 23 Nov: 90s was too short — a long recipe answer can take that long, so the app hung
      up on a reply that was still being written, then sent the whole request again. Now 3
      minutes, and only a QUICK failure (a real dropped connection, under 15s) retries. */
@@ -12608,7 +12818,9 @@ async function fetchRetry(url, opts, tries = 2) {
     catch (e) {
       if (e.name === 'AbortError') throw new Error('coach timed out');
       if (i + 1 >= tries || Date.now() - t0 > 15000) throw e;
-      await new Promise(r => setTimeout(r, 1500));
+      // 8 Dec: a phone just woken (5am) often has no connection for a few seconds, so
+      // quick failures back off 1.5s, 3s, 6s before giving up.
+      await new Promise(r => setTimeout(r, 1500 * Math.pow(2, i)));
     } finally { clearTimeout(t); }
   }
 }
@@ -12616,8 +12828,19 @@ async function fetchRetry(url, opts, tries = 2) {
 function coachState() {
   const t = getTargets();
   const days = {};
-  getFitnessLogDates().slice(0, 60).forEach(d => { days[d] = getFitnessData(d); });
-  return { targets: t, days, weights: loadJSON('results-log', []).slice(0, 120),
+  /* 8 Dec: 60 full days blew the worker's size limit, which then fell back to sending the
+     coach NO days at all — so it rebuilt the day from what it remembered logging in chat
+     and missed everything he logged on the Food tab. Now 21 days, meals slimmed to what a
+     coach reads; still well inside the limit. */
+  const slimMeal = m => { const o = {}; ['slot','name','qty','kcal','protein','carbs','fat','fibre','drink','ml'].forEach(k => { if (m[k] != null && m[k] !== '') o[k] = m[k]; }); return o; };
+  getFitnessLogDates().slice(0, 21).forEach(d => {
+    const fd = Object.assign({}, getFitnessData(d) || {});
+    delete fd._ts;
+    if (Array.isArray(fd.meals)) fd.meals = fd.meals.map(slimMeal);
+    if (Array.isArray(fd.workouts)) fd.workouts = fd.workouts.map(w => ({ kind: w.kind, title: w.title, min: w.min, km: w.km, kcal: w.kcal }));
+    days[d] = fd;
+  });
+  return { targets: t, days, weights: loadJSON('results-log', []).slice(0, 60),
     sessions: loadJSON('session-log', []).slice(-30), recipes: getRecipes(),
     cookbook: kitchenRecipes().map(r => r.name),
     who: { name: PROFILE_NAME, sex: (loadJSON('body', bodyDefaults()) || {}).sex || PROFILE_INFO.sex },
@@ -12669,8 +12892,27 @@ function patchDays(p) {
   const rows = [].concat((p && p.entries) || [], (p && p.entry) ? [p.entry] : []);
   return rows.map(r => r && r.date).filter(Boolean).join(', ') || 'none given';
 }
-function applyCoachPatch(p) {
+/* 8 Dec: in the morning the coach is reviewing YESTERDAY, and it kept dating what he
+   reported that morning (his weigh-in) to yesterday too. Unless his message names
+   another day, anything dated before today from a chat message is moved to today. */
+function mentionsOtherDay(msg, iso) {
+  const t = String(msg || '').toLowerCase();
+  if (/\b(yesterday|last night|last evening|(mon|tues?|wed(nes)?|thu(rs)?|fri|sat(ur)?|sun)(day)?)\b/.test(t)) return true;
+  const d = Number(String(iso || '').slice(8, 10));
+  return !!d && new RegExp('\\b0?' + d + '(st|nd|rd|th)?\\b').test(t);
+}
+function applyCoachPatch(p, msgText) {
   const applied = [];
+  const today = todayKey();
+  const pullToToday = iso => msgText != null && /^\d{4}-\d{2}-\d{2}$/.test(iso || '') && iso < today && !mentionsOtherDay(msgText, iso);
+  if (msgText != null) {
+    const moved = [];
+    [].concat(p.entries || [], p.entry ? [p.entry] : []).forEach(r => {
+      if (r && r.weight != null && pullToToday(r.date)) { moved.push({ date: today, weight: r.weight }); delete r.weight; }
+    });
+    if (moved.length) p.entries = [].concat(p.entries || [], moved);
+    [].concat(p.meals || []).forEach(m => { if (m && pullToToday(m.date)) m.date = today; });
+  }
   // Accepts either a single {entry} or {entries:[...]} — a handover covering several
   // days has to be able to log all of them in one go.
   const rows = [].concat(p.entries || [], p.entry ? [p.entry] : [])
