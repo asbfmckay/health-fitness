@@ -3849,9 +3849,9 @@
       and it logs the numbers for you.</div>
   </details>
 
-  <!-- Daily Fitness Log -->
-  <div class="section-label">Daily Fitness Log</div>
-  <div class="tracker-card">
+  <!-- Daily Fitness Log — hidden 8 Dec: the watch and the Food tab fill these; it was a double-up. -->
+  <div class="section-label" hidden>Daily Fitness Log</div>
+  <div class="tracker-card" hidden>
     <div class="fitness-log-form">
       <div class="fitness-log-date-row">
         <input type="date" id="fl-date" style="background:var(--bg-soft);border:1px solid var(--border-md);border-radius:6px;padding:10px 10px;font-family:var(--mono);font-size:13px;font-weight:600;color:var(--text-h);outline:none;height:42px;">
@@ -10426,8 +10426,13 @@ function renderWeekBudget() {
   let endI = -1; ws.forEach((e, k) => { if (e.date <= wkEnd) endI = k; });
   const cut = endI >= 0 ? isoOffsetFrom(ws[endI].date, -7) : null;
   let baseI = -1; ws.forEach((e, k) => { if (cut && e.date <= cut) baseI = k; });
-  const scaleKg = baseI >= 0 && endI > baseI ? trendAt(ws, baseI) - trendAt(ws, endI) : null;   // + = lost
+  // 8 Dec: actual scale change for THIS Sat–Fri week (same number as Progress → Week).
+  const act = weekActualChange(b.days[0].iso, b.days[6].iso);
+  const scaleKg = act.kg;
   const need = b.goal && b.goal.need > 0 ? b.goal.need : (wplan && wplan.needPerWeek > 0 ? wplan.needPerWeek : null);
+  // Judged against the share of the week's goal that is due by the latest weigh-in.
+  const daysIn = act.last ? Math.max(1, Math.round((new Date(act.last.date + 'T12:00:00') - new Date(act.base.date + 'T12:00:00')) / 864e5)) : 7;
+  const needSoFar = need != null ? need * Math.min(7, daysIn) / 7 : null;
   const pace = wplan && wplan.pace != null ? -wplan.pace : null;
   const onTrack = need != null && pace != null ? pace >= need : null;
 
@@ -10458,12 +10463,13 @@ function renderWeekBudget() {
      50 of the average target; protein at 90%+ of target; movement = workouts due so far done
      AND steps at 85%+ of target. Grey when there is nothing to judge yet. */
   const tile = (lab, big, sub, ok) => '<div class="sc-t ' + (ok == null ? '' : ok ? 'good' : 'bad') + '"><span class="sc-l">' + lab + '</span><b>' + big + '</b><span class="sc-s">' + sub + '</span></div>';
-  const scaleOk = scaleKg == null || need == null ? null : scaleKg >= need;
+  const scaleOk = scaleKg == null || needSoFar == null ? null : scaleKg >= needSoFar - 0.05;
   const calOk = calAvg == null ? null : calAvg <= calTgt + 50;
   const protOk = protAvg == null ? null : protAvg >= protTgt * 0.9;
   const moveOk = (woDue === 0 && stepAvg == null) ? null : (woDone >= woDue && (stepAvg == null || stepAvg >= stepTgt * 0.85));
   const scaleTxt = scaleKg == null ? '—' : (Math.abs(scaleKg) < 0.05 ? '0.0' : (scaleKg > 0 ? '−' : '+') + Math.abs(scaleKg).toFixed(1)) + ' kg';
-  const tiles = tile('Scale', scaleTxt, need != null ? '7 days · need −' + need.toFixed(1) + '/wk' : '7-day trend', scaleOk)
+  const tiles = tile('Scale', scaleTxt, act.base ? 'since ' + new Date(act.base.date + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short' })
+        + (need != null ? ' · need −' + needSoFar.toFixed(1) : '') : 'no weigh-in yet', scaleOk)
     + tile('Calories', calAvg == null ? '—' : fmt(calAvg), 'avg · target ' + (calTgt ? fmt(calTgt) : '—'), calOk)
     + tile('Protein', protAvg == null ? '—' : fmt(protAvg) + ' g', 'avg · target ' + fmt(protTgt) + ' g', protOk)
     + tile('Movement', woDone + (woPlanned ? ' / ' + woPlanned : '') + ' <small>workouts</small>',
@@ -12327,7 +12333,7 @@ function mondayOf(d) {
   return x;
 }
 function currentWeekStart() {
-  const m = mondayOf(new Date());
+  const m = saturdayOf(new Date());          // 8 Dec: Sat–Fri, same week as the calorie card, plan and AFD
   m.setDate(m.getDate() + WEEK_OFFSET * 7);
   return m;
 }
@@ -12346,6 +12352,17 @@ function trendWeight(endDate, days) {
     .filter(e => e && e.weight != null && e.date >= isoOf(start) && e.date <= isoOf(end))
     .map(e => e.weight);
   return vals.length ? vals.reduce((a, b) => a + b, 0) / vals.length : null;
+}
+/* 8 Dec: the ACTUAL scale change for a Sat–Fri week — the last weigh-in before the week
+   started against the latest weigh-in in it (to today). Used by the Week view and the
+   This week card, so the two always show the same number. + = lost. */
+function weekActualChange(startIso, endIso) {
+  const ws = weightSeries();
+  const today = todayKey(), end = endIso > today ? today : endIso;
+  let base = null, last = null;
+  ws.forEach(e => { if (e.date < startIso) base = e; else if (e.date <= end) last = e; });
+  if (!base || !last) return { kg: null, base, last };
+  return { kg: Math.round((base.weight - last.weight) * 10) / 10, base, last };
 }
 function weekStats(monday) {
   const dates = [];
@@ -12370,6 +12387,7 @@ function weekStats(monday) {
     steps: mean(full, 'steps'), sleep: mean(full, 'sleep'), active: mean(full, 'active'),
     burned: mean(full, 'kcal'),
     workouts: sessions.length,
+    actual: weekActualChange(dates[0], dates[6]),
     trend: trendWeight(dates.filter(d => d <= today).slice(-1)[0] || dates[6], 7),
     prevTrend: (() => {
       const prev = new Date(monday); prev.setDate(prev.getDate() - 1);
@@ -12394,7 +12412,7 @@ function renderWeek() {
   const subEl = document.getElementById('wk-trend-sub');
   const etaEl = document.getElementById('wk-eta');
   let delta = null;
-  if (st.trend != null && st.prevTrend != null) delta = st.trend - st.prevTrend;
+  if (st.actual && st.actual.kg != null) delta = -st.actual.kg;     // actual scale change (8 Dec), not trend
   if (numEl) {
     // A change that rounds to nothing must not print as "−0.0kg" — that reads as a
     // loss when it is a flat week, and flat is worth saying in its own words.
@@ -12406,13 +12424,12 @@ function renderWeek() {
       : delta < 0 ? 'var(--lime-dark)' : delta > 0.15 ? 'var(--c-kcalIn)' : 'var(--text-h)';
   }
   if (subEl) {
+    const dd = iso => new Date(iso + 'T00:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' });
+    const a = st.actual || {};
     subEl.textContent = delta == null
-      ? (st.trend != null ? 'trend ' + st.trend.toFixed(1) + 'kg — need last week to compare'
-                          : 'no weigh-ins this week')
-      : (Math.abs(delta) < 0.05
-          ? 'trend weight flat this week · holding at '
-          : 'trend weight, week on week · now ')
-        + st.trend.toFixed(1) + 'kg';
+      ? (a.last ? 'need a weigh-in from before ' + dd(st.start) + ' to compare' : 'no weigh-ins this week')
+      : 'scale, ' + dd(a.base.date) + ' ' + a.base.weight.toFixed(1) + ' → ' + dd(a.last.date) + ' ' + a.last.weight.toFixed(1) + 'kg'
+        + (st.trend != null ? ' · trend ' + st.trend.toFixed(1) + 'kg' : '');
   }
   // Projection. Honest about uncertainty: one week is not a rate.
   if (etaEl) {
