@@ -2465,7 +2465,11 @@
     border: 2px solid var(--border-md); border-radius: var(--r-md); background: var(--bg-card); color: var(--text-h); padding: 0 6px; }
   #set-run #run-w:focus { outline: none; border-color: var(--lime-dark); box-shadow: 0 0 0 3px color-mix(in srgb, var(--lime) 40%, transparent); }
   /* Next-time weight: a quieter row under the live weight, so it is not mistaken for it. */
-  .rx-nextw { display: flex; align-items: center; justify-content: center; gap: 10px; margin-top: 8px; }
+  /* Same shape as the weight row above it (button · box · button, 14px gaps, box 120 wide), so the
+     two line up on the centre — the old leading "Next time" label pushed this row off centre. */
+  .rx-nextw { display: flex; align-items: center; justify-content: center; gap: 14px; margin-top: 8px; }
+  .rx-nw-mid { width: 120px; display: flex; flex-direction: column; align-items: center; gap: 2px; }
+  .rx-nw-btn { margin: 0 12px; }
   .rx-nextw[hidden], .rx-nw-note[hidden] { display: none; }
   .rx-nw-lab { font: 600 12px/1 var(--body-f); color: var(--text-dim); }
   .rx-nw-btn { width: 34px; height: 34px; border-radius: 50%; border: 1.5px solid var(--border-md); background: var(--bg-card); color: var(--text-h); font: 600 18px/1 var(--display); padding: 0; }
@@ -3234,9 +3238,8 @@
       <button class="run-wbtn" onclick="bumpRunWeight(2.5)" aria-label="More">+</button>
     </div>
     <div class="rx-nextw" id="run-nextw" hidden>
-      <span class="rx-nw-lab">Next time</span>
       <button class="rx-nw-btn" onclick="bumpNextWeight(-2.5)" aria-label="Less next time">&minus;</button>
-      <b id="run-nw-val">Same</b>
+      <div class="rx-nw-mid"><b id="run-nw-val">Same</b><span class="rx-nw-lab">next time</span></div>
       <button class="rx-nw-btn" onclick="bumpNextWeight(2.5)" aria-label="More next time">+</button>
     </div>
     <div class="rx-nw-note" id="run-nw-note" hidden></div>
@@ -5163,7 +5166,7 @@ function bumpNextWeight(d) {
   if (!st || st.kind !== 'work') return;
   const cur = exWeight(st.key) || 0;
   const base = RUN.next[st.key] != null ? RUN.next[st.key] : cur;
-  const v = Math.max(0, Math.round((base + d) * 2) / 2);
+  const v = stepWeight(st.key, base, d);
   if (v === cur) delete RUN.next[st.key]; else RUN.next[st.key] = v;
   renderNextWeight(st);
   cue('tick');
@@ -5187,11 +5190,20 @@ function applyNextWeights(run) {
   saveJSON('next-weight-notes', notes);
   if (LAST_NEXT.length) { try { renderBuiltinSession(run.view); paintLinkedExercises(); } catch (_) {} }
 }
+/* 9 Dec: his adjustable dumbbells only go to these settings (per dumbbell), so − / + on a
+   dumbbell exercise steps along the dial instead of adding 2.5. Anything else: ±2.5. */
+const DB_RACK = [2.5, 3.5, 4.5, 5.5, 6.5, 8, 9, 10, 11.5, 13.5, 16, 18, 20.5, 22.5, 24];
+function stepWeight(key, cur, d) {
+  cur = Number(cur) || 0;
+  if (!isDumbbell(key)) return Math.max(0, Math.round((cur + d) * 2) / 2);
+  if (d > 0) { const n = DB_RACK.find(v => v > cur + 0.01); return n != null ? n : DB_RACK[DB_RACK.length - 1]; }
+  const p = DB_RACK.slice().reverse().find(v => v < cur - 0.01); return p != null ? p : DB_RACK[0];
+}
 function bumpRunWeight(d) {
   if (!RUN) return;
   const st = RUN.steps[RUN.i];
   const cur = exWeight(st.key) || 0;
-  setExWeight(st.key, Math.max(0, Math.round((cur + d) * 2) / 2));
+  setExWeight(st.key, stepWeight(st.key, cur, d));
   renderRun();
   cue('tick');
 }
@@ -13043,7 +13055,7 @@ function applyDayRow(row) {
    ?ret=<life app address>&rid=<id>#workout (or #health, #review). We open that page and show a small bar:
    "Done · back to Life App" returns to ret#done=<rid> (the Life App ticks Exercise), "Back" returns without. */
 (function(){
-  var ok = function(u){ return /^(https:\/\/asbfmckay\.github\.io\/|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/)/.test(u || ''); };
+  var ok = function(u){ return /^(https:\/\/asbfmckay\.github\.io\/|https:\/\/[a-z0-9-]+\.abmco\.net\/|http:\/\/(localhost|127\.0\.0\.1)(:\d+)?\/)/.test(u || ''); }; // 9 Dec: Life App now at life.abmco.net
   var q = new URLSearchParams(location.search), st = null;
   if (ok(q.get('ret'))) { st = { ret: q.get('ret'), rid: q.get('rid') || '' }; try { sessionStorage.setItem('hf.life', JSON.stringify(st)); } catch (e) {} history.replaceState(null, '', location.pathname + location.hash); }
   else { try { st = JSON.parse(sessionStorage.getItem('hf.life') || 'null'); } catch (e) {} }
