@@ -13063,7 +13063,9 @@ function applyDayRow(row) {
       try { sessionStorage.removeItem('hf.life'); } catch (e) {}
       try { localStorage.setItem('life_return', JSON.stringify({ rid: st.rid, done: !!done, at: Date.now() })); } catch (e) {}
       try { window.close(); } catch (e) {}
-      setTimeout(function(){ location.href = st.ret; }, 350);
+      // 8 Dec: on health.abmco.net the Life App no longer shares this storage, so the
+      // result also travels in the address (#done=<rid>), as the header above describes.
+      setTimeout(function(){ location.href = st.ret.split('#')[0] + (done ? '#done=' + encodeURIComponent(st.rid) : ''); }, 350);
     };
     bar.querySelector('.lb').onclick = function(){ leave(false); };
     bar.querySelector('.ld').onclick = function(){ leave(true); };
