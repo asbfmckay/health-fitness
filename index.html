@@ -5195,7 +5195,11 @@ function applyNextWeights(run) {
 const DB_RACK = [2.5, 3.5, 4.5, 5.5, 6.5, 8, 9, 10, 11.5, 13.5, 16, 18, 20.5, 22.5, 24];
 function stepWeight(key, cur, d) {
   cur = Number(cur) || 0;
-  if (!isDumbbell(key)) return Math.max(0, Math.round((cur + d) * 2) / 2);
+  // The library link alone misses some: "Dumbbell Walking Lunge" is linked to the bodyweight
+  // lunge and the goblet squat to a kettlebell one, but he does both with his dumbbells.
+  // 9 Dec: he only owns dumbbells, so EVERY weighted exercise steps along the dial —
+  // goblet squat, lunges, even rows the library files under cable or kettlebell.
+  void key;
   if (d > 0) { const n = DB_RACK.find(v => v > cur + 0.01); return n != null ? n : DB_RACK[DB_RACK.length - 1]; }
   const p = DB_RACK.slice().reverse().find(v => v < cur - 0.01); return p != null ? p : DB_RACK[0];
 }
