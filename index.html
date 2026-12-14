@@ -1695,6 +1695,9 @@
   .lib-more{width:100%;margin-top:12px}
   .lib-back{margin:4px 0 12px}
   .pb-cx-img{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .pb-cx-img{border:1.5px dashed transparent;border-radius:var(--r-sm,9px);padding:4px}
+  .pb-cx-drop{font-size:12px;color:var(--text-dim)}
+  .drop-on{outline:2.5px dashed var(--wb-bar-dark,#5e8a26);outline-offset:3px;background:color-mix(in srgb, var(--lime) 18%, transparent)}
   .pb-cx-img img{width:96px;height:64px;object-fit:cover;border-radius:var(--r-sm,9px);background:var(--bg-soft)}
   .lib-pickrow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border)}
   .lib-pickrow .lib-row{border-bottom:0;flex:1;min-width:0}
@@ -4773,7 +4776,7 @@ function exerciseCardHTML(view, e, i) {
     + '<div class="ex-detail">'
     +   '<div class="ex-illustration"><div class="img-placeholder" onclick="triggerUpload(this)">'
     +     PH_SVG + '<div class="img-placeholder-label">Tap to add exercise photo</div>'
-    +     '<div class="img-placeholder-hint">JPEG or PNG</div></div>'
+    +     '<div class="img-placeholder-hint">or drag a picture here</div></div>'
     +     '<input type="file" class="img-upload-input" accept="image/*" onchange="loadImage(this)"></div>'
     +   '<div class="ex-instructions">'
     +     ((e.steps && e.steps.length)
@@ -7321,6 +7324,50 @@ function toggleEx(topEl) {
   arrow.classList.toggle('open', !isOpen);
 }
 
+/* 15 Dec: drag a picture onto an exercise card's picture area, or onto the picture box in
+   the "My own exercise" form. One set of document listeners covers every card, including
+   ones rendered later. */
+function dropZoneOf(t) {
+  if (!t || !t.closest) return null;
+  const pb = t.closest('.pb-cx-img'); if (pb) return pb;
+  const card = t.closest('.exercise-card');
+  return card ? card.querySelector('.ex-illustration') : null;
+}
+function initImageDrop() {
+  let last = null;
+  const clear = () => { if (last) last.classList.remove('drop-on'); last = null; };
+  const hasFile = e => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0;
+  document.addEventListener('dragover', e => {
+    if (!hasFile(e)) return;
+    const z = dropZoneOf(e.target);
+    if (!z) { clear(); return; }
+    e.preventDefault(); e.dataTransfer.dropEffect = 'copy';
+    if (z !== last) { clear(); last = z; z.classList.add('drop-on'); }
+  });
+  document.addEventListener('dragleave', e => { if (last && !last.contains(e.relatedTarget)) clear(); });
+  document.addEventListener('drop', async e => {
+    const z = dropZoneOf(e.target);
+    clear();
+    if (!z) return;
+    e.preventDefault();
+    const f = Array.from(e.dataTransfer.files || []).find(x => x.type.startsWith('image/'));
+    if (!f) { if (typeof toast === 'function') toast('That is not a picture'); return; }
+    const dataUrl = await downscaleImage(f, 900, 0.8);
+    if (z.classList.contains('pb-cx-img')) {
+      const i = Number(z.dataset.i);
+      PB_CX_IMG[i] = dataUrl;
+      const img = z.querySelector('img'), btn = z.querySelector('button');
+      if (img) { img.src = dataUrl; img.hidden = false; }
+      if (btn) btn.textContent = 'Change picture';
+      return;
+    }
+    const card = z.closest('.exercise-card');
+    await saveExerciseImage(getExerciseImageId(card), dataUrl);
+    renderExerciseImage(card, dataUrl);
+    if (typeof toast === 'function') toast('Photo saved');
+  });
+}
+try { initImageDrop(); } catch (e) {}
 function triggerUpload(ph) {
   const input = ph.nextElementSibling;
   if (input) input.click();
@@ -8561,8 +8608,8 @@ function pbCustomFormHTML(i) {
     + '<label class="mini-label">How to do it <span style="text-transform:none;letter-spacing:0">(optional, one step per line)</span></label>'
     + '<textarea class="pb-in" id="pbcx-steps-' + i + '" rows="3"></textarea>'
     + '<label class="mini-label">Picture <span style="text-transform:none;letter-spacing:0">(optional)</span></label>'
-    + '<div class="pb-cx-img"><img id="pbcx-img-' + i + '" alt="" ' + (PB_CX_IMG[i] ? 'src="' + PB_CX_IMG[i] + '"' : 'hidden') + '>'
-    + '<button class="ghost-btn" id="pbcx-imgbtn-' + i + '" onclick="pbCustomPhoto(' + i + ')">' + (PB_CX_IMG[i] ? 'Change picture' : '+ Add picture') + '</button></div>'
+    + '<div class="pb-cx-img" data-i="' + i + '"><img id="pbcx-img-' + i + '" alt="" ' + (PB_CX_IMG[i] ? 'src="' + PB_CX_IMG[i] + '"' : 'hidden') + '>'
+    + '<button class="ghost-btn" id="pbcx-imgbtn-' + i + '" onclick="pbCustomPhoto(' + i + ')">' + (PB_CX_IMG[i] ? 'Change picture' : '+ Add picture') + '</button><span class="pb-cx-drop">or drop one here</span></div>'
     + '<div class="pb-cx-acts"><button class="ghost-btn" onclick="pbToggleCustom(' + i + ')">Cancel</button>'
     + '<button class="solid-btn" onclick="pbSaveCustom(' + i + ')">Add exercise</button></div></div>';
 }
