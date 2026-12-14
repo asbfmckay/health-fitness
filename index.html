@@ -1436,6 +1436,16 @@
   .meal-sheet{position:fixed;inset:0;z-index:60;background:rgba(23,27,46,.55);
     display:flex;align-items:flex-end;justify-content:center}
   .meal-sheet[hidden]{display:none}
+  .sum-wts{margin-top:4px;padding:0;border:0;background:none;font:700 12.5px var(--display);color:var(--wb-bar-dark,#5e8a26);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+  .pw-sub{font-size:13px;color:var(--text-dim);margin:-8px 0 12px}
+  .pw-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--border)}
+  .pw-row:first-of-type{border-top:0}
+  .pw-n{flex:1;min-width:0} .pw-n b{display:block;font:700 14.5px var(--display);color:var(--text-h)}
+  .pw-n span{font-size:12.5px;color:var(--text-dim)}
+  .pw-w{text-align:right;font:700 17px var(--display);color:var(--text-h);font-variant-numeric:tabular-nums;white-space:nowrap}
+  .pw-w small{display:block;font-size:11.5px;font-weight:600;color:var(--text-dim)}
+  .pw-w .up{color:var(--wb-bar-dark,#5e8a26)} .pw-w .dn{color:#c2410c}
+  .pw-other{margin-top:14px;font-size:12.5px;color:var(--text-dim)}
   .meal-sheet-card{width:100%;max-width:520px;max-height:88vh;overflow:auto;
     background:var(--bg-card);border-radius:16px 16px 0 0;padding:16px}
   .meal-sheet-head{display:flex;align-items:center;gap:10px;margin-bottom:14px}
@@ -2026,7 +2036,33 @@
   .sc-d i.future{border:1.5px dashed var(--border-md)}
   .sc-d i.skip{background:var(--bg-soft);color:var(--text-dim)}
   .sc-d.now i.future{border-color:var(--text-dim)}
+  .sc-d{cursor:pointer;-webkit-tap-highlight-color:transparent}
+  .sc-d.sel i{box-shadow:0 0 0 2px #fff,0 0 0 4px var(--navy,#1b2236)}
+  .sc-pop{margin-top:12px;padding:12px;border-radius:12px;background:var(--bg-soft);display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+  .sc-pop .scp-t{flex:1 1 140px;min-width:0;font-size:13px;line-height:1.4;color:var(--text-body)}
+  .sc-pop .scp-t b{display:block;font:700 14px var(--display);color:var(--text-h)}
+  .sc-pop button{height:38px;padding:0 14px;border-radius:var(--r-sm,9px);border:1.5px solid var(--border-md);background:#fff;font:700 13px var(--display);color:var(--text-h);cursor:pointer}
+  .sc-pop button.pri{background:var(--navy,#1b2236);border-color:var(--navy,#1b2236);color:#fff}
   .sc-key{text-align:center;font-size:11px;color:var(--text-dim);margin-top:8px}
+  /* Progress photos (11 Dec) */
+  .ph-lab-sub{font-weight:500;color:var(--text-dim);font-size:12.5px}
+  #ph-card{padding:0 0 14px}
+  .ph-msg{font-size:13px;color:var(--text-dim);line-height:1.45}
+  .ph-top{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .ph-top b{font:700 15px var(--display);color:var(--text-h)} .ph-top span{display:block;font-size:12.5px;color:var(--text-dim);margin-top:2px}
+  .ph-due{color:#c2410c !important;font-weight:600}
+  .ph-row{display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px}
+  .ph-cell{position:relative;border-radius:12px;overflow:hidden;background:var(--bg-soft);aspect-ratio:3/4}
+  .ph-cell img{width:100%;height:100%;object-fit:cover;display:block}
+  .ph-cell em{position:absolute;left:6px;bottom:6px;font:700 10.5px var(--display);font-style:normal;text-transform:uppercase;letter-spacing:.06em;background:rgba(0,0,0,.55);color:#fff;border-radius:6px;padding:2px 6px}
+  .ph-cell .ph-del{position:absolute;right:6px;top:6px;width:26px;height:26px;border-radius:50%;border:none;background:rgba(0,0,0,.5);color:#fff;font-size:15px;line-height:1;cursor:pointer}
+  .ph-acts{display:flex;gap:8px;margin-top:12px}
+  .ph-acts button{flex:1;height:42px}
+  .ph-cmp-sel{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:12px}
+  .ph-cmp-sel select{height:40px;border-radius:var(--r-sm);border:1.5px solid var(--border-md);background:var(--bg-card);padding:0 8px;font:inherit}
+  .ph-pair{display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-top:10px}
+  .ph-cap{font-size:12px;color:var(--text-dim);text-align:center;margin-top:4px}
+  .ph-diff{margin-top:10px;text-align:center;font:700 14px var(--display);color:var(--green)}
   .tw-tip{margin-top:12px;padding:10px 12px;border-radius:12px;background:var(--bg-soft);font-size:13px;line-height:1.45;color:var(--text-body);text-align:center}
   .wbr-row{display:grid;grid-template-columns:1fr 1fr;gap:10px;align-items:start}
   .wbr-col{display:flex;flex-direction:column;align-items:center;min-width:0}
@@ -3352,6 +3388,15 @@
     </div>
   </div>
 
+  <div class="meal-sheet" id="pw-sheet" hidden onclick="if(event.target===this)this.hidden=true">
+    <div class="meal-sheet-card">
+      <div class="meal-sheet-head">
+        <div class="meal-sheet-title" id="pw-title">Workout</div>
+        <button class="meal-del" onclick="document.getElementById('pw-sheet').hidden=true" aria-label="Close">&times;</button>
+      </div>
+      <div id="pw-body"></div>
+    </div>
+  </div>
   <div class="meal-sheet" id="rec-sheet" hidden onclick="if(event.target===this)closeRecipeSheet()">
     <div class="meal-sheet-card">
       <div class="meal-sheet-head">
@@ -3913,6 +3958,14 @@
     </button>
   </div>
 
+  <!-- Progress photos (11 Dec) — folded away at the bottom: he takes them every 1–2 months. -->
+  <details class="acc acc-card" id="ph-acc" ontoggle="if(this.open)loadPhotos()">
+    <summary class="acc-sum"><span id="ph-label">Progress photos</span>
+      <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+        stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></summary>
+    <div id="ph-card"><div class="ph-msg">Loading…</div></div>
+  </details>
+  <input type="file" id="ph-file" accept="image/*" multiple hidden onchange="addProgressPhotos(this)">
 </div><!-- /page-hf -->
 
 
@@ -4117,6 +4170,16 @@
         background:var(--bg-soft);border:1px solid var(--border);border-radius:6px;padding:10px;
         max-height:240px;overflow:auto;margin-bottom:12px;">Nothing yet.</pre>
       <button class="ghost-btn" onclick="showDiag()" style="margin-bottom:12px;">Refresh</button>
+    </details>
+    <details class="acc" id="diag-fail-acc" ontoggle="if(this.open)document.getElementById('diag-fails').textContent=coachFailsText()">
+      <summary class="acc-sum"><span>Diagnostics — coach errors</span>
+        <svg class="chev" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2"
+          stroke-linecap="round" stroke-linejoin="round"><path d="M6 9l6 6 6-6"/></svg></summary>
+      <div style="font-size:11px;color:var(--text-dim);margin-bottom:8px;">Every failed coach request:
+        how long it ran, request size, whether the app went to the background, and whether the worker answered a quick check straight after.</div>
+      <pre id="diag-fails" style="white-space:pre-wrap;word-break:break-word;font-size:10.5px;
+        background:var(--bg-soft);border:1px solid var(--border);border-radius:6px;padding:10px;
+        max-height:240px;overflow:auto;margin-bottom:12px;">Nothing yet.</pre>
     </details>
     <details class="acc" id="diag-day-acc">
       <summary class="acc-sum"><span>Diagnostics — what is stored for this day</span>
@@ -5060,6 +5123,34 @@ function trimSession(view) {
    finished. The only thing it cannot know is the weight, so the dock asks — once per
    exercise, two taps, and only if the number has changed. */
 function strengthLog() { return loadJSON('strength-log', []) || []; }
+/* 14 Dec: open a past day's strength session(s) and see what was lifted, from the strength
+   log (only sessions run in the app are logged; a watch-only workout has no weights). */
+function openPastWorkout(date) {
+  const log = strengthLog();
+  const today = log.filter(e => e.date === date);
+  if (!today.length) return;
+  const nice = new Date(date + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'long' });
+  document.getElementById('pw-title').textContent = today.map(e => e.name).join(' + ');
+  const html = today.map(e => {
+    // The session before this one of the same kind, for the ▲ / ▼ beside each weight.
+    const prev = log.filter(x => x.view === e.view && (x.date < e.date || (x.date === e.date && x.at < e.at))).pop();
+    const rows = e.ex.map(r => {
+      const p = prev && prev.ex.find(x => x.key === r.key);
+      let diff = '';
+      if (p && p.weight != null && r.weight != null && p.weight !== r.weight)
+        diff = '<span class="' + (r.weight > p.weight ? 'up">▲' : 'dn">▼') + ' from ' + p.weight + '</span>';
+      else if (p && p.weight === r.weight && r.weight != null) diff = 'same as last time';
+      const target = r.mode === 'time' && r.secs ? r.secs[0] + 's' : (r.reps ? (Array.isArray(r.reps) ? r.reps.join(', ') : r.reps) + ' reps' : '');
+      return '<div class="pw-row"><div class="pw-n"><b>' + esc(r.name) + '</b><span>' + r.sets + ' of ' + r.planned + ' sets'
+        + (target ? ' · ' + esc(String(target)) : '') + '</span></div>'
+        + '<div class="pw-w">' + (r.weight != null ? r.weight + ' kg' : '—') + '<small>' + (r.perDumbbell ? 'each dumbbell' : '') + (r.perDumbbell && diff ? ' · ' : '') + diff + '</small></div></div>';
+    }).join('');
+    return (today.length > 1 ? '<div class="pw-sub"><b>' + esc(e.name) + '</b></div>' : '') + rows;
+  }).join('');
+  document.getElementById('pw-body').innerHTML = '<div class="pw-sub">' + nice + '</div>' + html
+    + '<div class="pw-other">Weights as they were when the session finished. Only sessions run in the app are recorded.</div>';
+  document.getElementById('pw-sheet').hidden = false;
+}
 function saveStrengthLog(l) { saveJSON('strength-log', l.slice(-200)); }
 
 /* Dumbbell weights are logged PER DUMBBELL — 10kg, not 20, for a pair of tens. That
@@ -6623,6 +6714,7 @@ function renderPlan(o) {
         + '<div class="sum-day">' + short(date) + '</div>'
         + '<div class="sum-what"><span class="sum-name">' + esc(r.type) + '</span>' + amt
         + (r.watch ? '<div class="sum-watch">' + watchLine(r.watch, date) + '</div>' : '')
+        + (strengthLog().some(e => e.date === date) ? '<button class="sum-wts" onclick="openPastWorkout(\'' + date + '\')">See weights</button>' : '')
         + '</div>'
         + (plan.committed ? '<button class="plan-tick' + (r.done ? ' done' : '') + '" onclick="togglePlanDone(\'' + date + '\')" aria-label="Mark done">'
             + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5.2 5.2L20 7"/></svg></button>' : '')
@@ -7034,6 +7126,116 @@ let PROGRESS_VIEW = 'day';
 /* Progress is one tab over two sections: the body numbers for a day (the old Health
    page) and the week (the old Review page). They stay separate in the document so
    nothing inside them had to move; the switch just decides which is showing. */
+/* ══════════ Progress photos (11 Dec) ══════════
+   Stored on his worker behind the shared secret (/photos), per profile — never in the
+   chat, never sent to the AI, never on the trainer report. The index carries date, pose,
+   weight and a small thumbnail; the full photo loads only for Compare. Up to three per
+   set, taken in the order front, side, back. A set every 4 weeks is enough to see change. */
+let PHOTOS = null, PH_CMP = null, PH_FULL = {};
+const PH_POSES = ['front', 'side', 'back'];
+function resizeDataUrl(src, max, q) {
+  return new Promise(res => { const img = new Image(); img.onload = () => {
+    const sc = Math.min(1, max / Math.max(img.width, img.height));
+    const c = document.createElement('canvas'); c.width = Math.round(img.width * sc); c.height = Math.round(img.height * sc);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height); res(c.toDataURL('image/jpeg', q)); };
+    img.onerror = () => res(null); img.src = src; });
+}
+async function loadPhotos() {
+  if (!COACH_READY()) { PHOTOS = null; return renderPhotos(); }
+  try { PHOTOS = (await foodApi('/photos')).photos || []; } catch (e) { PHOTOS = null; }
+  renderPhotos();
+}
+async function savePhotos(dataUrls, date) {
+  date = date || todayKey();
+  const w = weightOn(date);
+  let n = 0;
+  for (let k = 0; k < dataUrls.length && k < 3; k++) {
+    const image = await resizeDataUrl(dataUrls[k], 1280, 0.82), thumb = await resizeDataUrl(dataUrls[k], 240, 0.7);
+    if (!image) continue;
+    await foodApi('/photos', { method: 'POST', body: JSON.stringify({ date, pose: PH_POSES[k], weight: w, image, thumb }) });
+    n++;
+  }
+  await loadPhotos();
+  return n;
+}
+async function addProgressPhotos(input) {
+  const files = Array.from(input.files || []).slice(0, 3); input.value = '';
+  if (!files.length || !foodApiReady()) return;
+  const card = document.getElementById('ph-card');
+  if (card) card.innerHTML = '<div class="ph-msg">Saving ' + files.length + ' photo' + (files.length > 1 ? 's' : '') + '…</div>';
+  try {
+    const urls = [];
+    for (const f of files) urls.push(await downscaleImage(f, 1600, 0.85));
+    const n = await savePhotos(urls, todayKey());
+    if (typeof toast === 'function') toast('Saved ' + n + ' progress photo' + (n === 1 ? '' : 's'));
+  } catch (e) { alert('Could not save the photos — ' + (e.message || e)); loadPhotos(); }
+}
+function photoSets() {
+  const by = {};
+  (PHOTOS || []).forEach(p => { (by[p.date] = by[p.date] || []).push(p); });
+  return Object.keys(by).sort().reverse().map(d => ({ date: d, list: by[d], weight: (by[d].find(x => x.weight != null) || {}).weight }));
+}
+function renderPhotos() {
+  const el = document.getElementById('ph-card'); if (!el) return;
+  if (!COACH_READY()) { el.innerHTML = '<div class="ph-msg">Connect the coach in Settings — photos are kept on your worker.</div>'; return; }
+  if (PHOTOS == null) { el.innerHTML = '<div class="ph-msg">Could not load photos. <button class="wbd-btn" onclick="loadPhotos()">Try again</button></div>'; return; }
+  try { localStorage.setItem('ph-last', JSON.stringify(photoSets()[0] ? photoSets()[0].date : null)); } catch (e) {}
+  photoLabel();
+  const sets = photoSets(), fmt = d => new Date(d + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' });
+  const last = sets[0], days = last ? Math.round((new Date(todayKey() + 'T12:00:00') - new Date(last.date + 'T12:00:00')) / 864e5) : null;
+  const sub = !last ? 'None yet — take front, side and back, same spot and light each time.'
+    : fmt(last.date) + (last.weight != null ? ' · ' + last.weight + 'kg' : '') + ' · ' + (days === 0 ? 'today' : days + ' day' + (days === 1 ? '' : 's') + ' ago');
+  const due = !last || days >= 42;
+  let h = '<div class="ph-top"><div><b>' + (last ? 'Latest photos' : 'Progress photos') + '</b><span class="' + (due && last ? 'ph-due' : '') + '">'
+    + esc(sub) + (due && last ? ' · time for new ones' : '') + '</span></div></div>';
+  if (last && !PH_CMP) h += '<div class="ph-row">' + last.list.map(p => '<div class="ph-cell">' + (p.thumb ? '<img src="' + p.thumb + '" alt="">' : '')
+      + '<em>' + esc(p.pose) + '</em><button class="ph-del" onclick="deletePhoto(\'' + p.id + '\')" aria-label="Delete">×</button></div>').join('') + '</div>';
+  if (PH_CMP) {
+    const opt = sel => sets.map(st => '<option value="' + st.date + '"' + (st.date === sel ? ' selected' : '') + '>' + fmt(st.date) + (st.weight != null ? ' · ' + st.weight + 'kg' : '') + '</option>').join('');
+    h += '<div class="ph-cmp-sel"><select onchange="PH_CMP.a=this.value;renderPhotos()">' + opt(PH_CMP.a) + '</select><select onchange="PH_CMP.b=this.value;renderPhotos()">' + opt(PH_CMP.b) + '</select></div>';
+    const A = sets.find(x => x.date === PH_CMP.a), B = sets.find(x => x.date === PH_CMP.b);
+    if (A && B && A.weight != null && B.weight != null) { const d = Math.round((B.weight - A.weight) * 10) / 10;
+      h += '<div class="ph-diff">' + (d <= 0 ? '−' + Math.abs(d) : '+' + d) + ' kg between these</div>'; }
+    PH_POSES.forEach(pose => {
+      const pa = A && A.list.find(x => x.pose === pose), pb = B && B.list.find(x => x.pose === pose);
+      if (!pa && !pb) return;
+      const cell = (p, d) => '<div><div class="ph-cell">' + (p ? '<img data-ph="' + p.id + '" src="' + (PH_FULL[p.id] || p.thumb || '') + '" alt="">' : '') + '<em>' + pose + '</em></div><div class="ph-cap">' + fmt(d) + '</div></div>';
+      h += '<div class="ph-pair">' + cell(pa, PH_CMP.a) + cell(pb, PH_CMP.b) + '</div>';
+    });
+  }
+  h += '<div class="ph-acts"><button class="solid-btn" onclick="document.getElementById(\'ph-file\').click()">Add photos</button>'
+    + (sets.length >= 2 ? '<button class="ghost-btn" onclick="togglePhotoCompare()">' + (PH_CMP ? 'Done' : 'Compare') + '</button>' : '') + '</div>'
+    + (!last ? '' : '<div class="ph-msg" style="margin-top:8px">Pick up to 3 at once: front, side, back in that order. Or send them to the coach with the words “progress photo”.</div>');
+  el.innerHTML = h;
+  if (PH_CMP) loadFullPhotos();
+}
+/* The folded header: just the date of the last set, and a quiet nudge after 6 weeks. */
+function photoLabel() {
+  const el = document.getElementById('ph-label'); if (!el) return;
+  const last = loadJSON('ph-last', null);
+  if (!last) { el.textContent = 'Progress photos'; return; }
+  const days = Math.round((new Date(todayKey() + 'T12:00:00') - new Date(last + 'T12:00:00')) / 864e5);
+  el.innerHTML = 'Progress photos <span class="ph-lab-sub">· last ' + new Date(last + 'T12:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' })
+    + (days >= 42 ? ' · due' : '') + '</span>';
+}
+function togglePhotoCompare() {
+  const sets = photoSets();
+  PH_CMP = PH_CMP ? null : { a: sets[sets.length - 1].date, b: sets[0].date };     // first set vs latest
+  renderPhotos();
+}
+async function loadFullPhotos() {
+  for (const img of document.querySelectorAll('#ph-card img[data-ph]')) {
+    const id = img.dataset.ph;
+    if (PH_FULL[id]) continue;
+    try { PH_FULL[id] = (await foodApi('/photos/' + id)).image; img.src = PH_FULL[id]; } catch (e) {}
+  }
+}
+async function deletePhoto(id) {
+  if (!confirm('Delete this photo? It cannot be undone.')) return;
+  try { await foodApi('/photos/' + id, { method: 'DELETE' }); delete PH_FULL[id]; } catch (e) { alert('Could not delete — ' + (e.message || e)); }
+  loadPhotos();
+}
+
 function showProgress(view) {
   PROGRESS_VIEW = view === 'week' ? 'week' : 'day';
   document.querySelectorAll('.page-section').forEach(el => el.classList.remove('active'));
@@ -7041,6 +7243,7 @@ function showProgress(view) {
   document.querySelectorAll('.prog-btn').forEach(b =>
     b.classList.toggle('active', b.dataset.view === PROGRESS_VIEW));
   if (PROGRESS_VIEW === 'week') renderWeek();
+  else photoLabel();
   window.scrollTo({ top: 0, behavior: 'instant' });
 }
 
@@ -10426,6 +10629,11 @@ function wbBreakdownHTML(d) {
    Averages use FINISHED, non-skipped, logged days — today is half a day and would drag
    them down; if no day is finished yet, today stands in. */
 let TW_OPEN = false;
+/* 14 Dec: tap a day dot in This week to skip / unskip it or open it on the Food tab. */
+let SC_SEL = null;
+function selScDay(iso) { SC_SEL = SC_SEL === iso ? null : iso; renderWeekBudget(); }
+function scSkip(iso, on) { setUntracked(iso, on); }
+function scOpenFood(iso) { FOOD_DATE = iso; SC_SEL = null; showPage('food'); try { renderFood(); } catch (e) {} }
 function toggleTwOpen() { TW_OPEN = !TW_OPEN; renderWeekBudget(); }
 function renderWeekBudget() {
   const el = document.getElementById('wb-card');
@@ -10504,7 +10712,7 @@ function renderWeekBudget() {
     else if (!d.eaten) cls = d.today ? 'future' : 'empty';
     else if (d.eaten > d.base + 50) { cls = 'over'; mark = '+'; }
     else { cls = 'ok'; mark = '✓'; }
-    return '<div class="sc-d' + (d.today ? ' now' : '') + '"><i class="' + cls + '">' + mark + '</i><span>' + L[i] + '</span></div>';
+    return '<div class="sc-d' + (d.today ? ' now' : '') + (SC_SEL === d.iso ? ' sel' : '') + '" onclick="selScDay(\'' + d.iso + '\')"><i class="' + cls + '">' + mark + '</i><span>' + L[i] + '</span></div>';
   }).join('');
 
   let tip = '';
@@ -10513,10 +10721,25 @@ function renderWeekBudget() {
       + ' – ' + new Date(b.days[6].iso + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short', day: 'numeric', month: 'short' }) + '</span>' + status + '</div>'
     + '<div class="sc-grid">' + tiles + '</div>'
     + '<div class="sc-days">' + dots + '</div>'
-    + '<div class="sc-key">✓ on target · + over · empty = not logged</div>'
+    + scPopHTML(b)
+    + '<div class="sc-key">✓ on target · + over · – skipped · tap a day to skip it</div>'
     + tip
     + '<button class="wbr-more" onclick="toggleTwOpen()">Details ' + (TW_OPEN ? '▴' : '▾') + '</button>'
     + (TW_OPEN ? wbDaysHTML(b) : '');
+}
+function scPopHTML(b) {
+  const d = SC_SEL && b.days.find(x => x.iso === SC_SEL);
+  if (!d) return '';
+  const fd = getFitnessData(d.iso) || {};
+  const name = new Date(d.iso + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'long', day: 'numeric', month: 'short' });
+  const fmt = n => Math.round(n).toLocaleString('en-AU');
+  let txt, btn = '';
+  if (!d.past) txt = d.today ? 'Today · ' + (d.eaten ? fmt(d.eaten) + ' cal so far' : 'nothing logged yet') + '. Today can be skipped from tomorrow.' : 'To come';
+  else if (d.untracked) { txt = 'Skipped · left out of the week' + (d.eaten ? ' (' + fmt(d.eaten) + ' cal logged)' : ''); btn = '<button onclick="scSkip(\'' + d.iso + '\',false)">Unskip</button>'; }
+  else { txt = d.eaten ? fmt(d.eaten) + ' cal · ' + fmt(Number(fd.protein) || 0) + ' g protein · target ' + fmt(d.base) : 'Nothing logged';
+         btn = '<button class="pri" onclick="scSkip(\'' + d.iso + '\',true)">Skip day</button>'; }
+  if (d.past || d.today) btn += '<button onclick="scOpenFood(\'' + d.iso + '\')">Open in Food</button>';
+  return '<div class="sc-pop"><div class="scp-t"><b>' + name + '</b>' + txt + '</div>' + btn + '</div>';
 }
 function renderWeekBudgetRings() {
   /* 30 Nov — option C: two rings. Left = calories left today against the week budget;
@@ -11874,6 +12097,23 @@ function deleteSessionEntry(sid) {
 const COACH_URL = () => loadJSON('coach-url', '');
 const COACH_SECRET = () => loadJSON('coach-secret', '');
 const COACH_READY = () => !!COACH_URL() && !!COACH_SECRET();
+/* 14 Dec: a cheap call the worker always answers with CORS (401 without the secret is fine). */
+async function probeWorker() {
+  try {
+    const ctl = new AbortController(); const t = setTimeout(() => ctl.abort(), 8000);
+    const r = await fetch(COACH_URL() + '/ping-' + Date.now(), { signal: ctl.signal, cache: 'no-store' });
+    clearTimeout(t); return r.status ? 'ok' : 'none';
+  } catch (e) { return 'none'; }
+}
+function coachFails() { return loadJSON('coach-fails', []) || []; }
+function logCoachFail(f) { const l = coachFails(); l.push(f); saveJSON('coach-fails', l.slice(-30)); }
+function coachFailsText() {
+  const l = coachFails();
+  if (!l.length) return 'No failures recorded.';
+  return l.slice().reverse().map(f => new Date(f.at).toLocaleString('en-AU', { weekday: 'short', day: 'numeric', month: 'short', hour: 'numeric', minute: '2-digit' })
+    + ' · ' + Math.round(f.ms / 1000) + 's · ' + f.kb + 'KB · ' + (f.hidden ? 'went to background · ' : '') + (f.online ? '' : 'offline · ')
+    + 'worker ' + (f.probe === 'ok' ? 'reachable' : f.probe === 'none' ? 'unreachable' : 'n/a') + ' · ' + f.err).join('\n');
+}
 function coachHeaders() {
   return { 'Content-Type': 'application/json', Authorization: 'Bearer ' + COACH_SECRET(), 'X-Profile': PROFILE };
 }
@@ -12760,6 +13000,20 @@ async function sendChat() {
   const ta = document.getElementById('chat-in');
   const text = ta.value.trim();
   if (!text && !SHOTS.length) return;
+  /* 11 Dec: "progress photo" + photos → filed in Progress → Photos, NOT sent to the AI and
+     not kept in the chat (the chat history goes to the coach and sits on the phone). */
+  if (SHOTS.length && /\bprogress (photo|pic|picture|shot)s?\b/i.test(text)) {
+    const shots = SHOTS.slice();
+    SHOTS = []; renderShots(); ta.value = ''; ta.style.height = '';
+    CHAT.push({ role: 'user', day: todayKey(), at: Date.now(), content: text + ' (' + shots.length + ' photo' + (shots.length > 1 ? 's' : '') + ')' });
+    const note = { role: 'assistant', day: todayKey(), system: true, content: 'Saving progress photos…' };
+    CHAT.push(note); saveChat(); renderChat();
+    try { const n = await savePhotos(shots, todayKey());
+      note.content = '✓ Saved ' + n + ' progress photo' + (n === 1 ? '' : 's') + ' to Progress (bottom of the page) → Progress photos (not sent to the coach)'; }
+    catch (e) { note.content = '⚠ Could not save the photos — ' + (e.message || e); note.warn = true; }
+    saveChat(); renderChat();
+    return;
+  }
   const images = SHOTS.slice();
   CHAT.push({ role: 'user', day: todayKey(), at: Date.now(), content: text || '(photo)', images });
   SHOTS = []; renderShots(); ta.value = ''; ta.style.height = ''; ta.style.overflowY = 'hidden';
@@ -12768,11 +13022,17 @@ async function sendChat() {
   if (!COACH_READY()) return;   // draft kept; the OFFLINE chip explains why nothing came back
   const due = reviewDue();
   typingOn(true);
+  // 14 Dec: measure every failure instead of guessing — how long it ran, how big the
+  // request was, whether the app went to the background, and whether the worker answers.
+  const t0 = Date.now(); let wentHidden = false, bodyLen = 0;
+  const onVis = () => { if (document.visibilityState === 'hidden') wentHidden = true; };
+  document.addEventListener('visibilitychange', onVis);
   try {
     const body = JSON.stringify({
       messages: chatForApi(CHAT.slice(-40)),
       state: coachState(), images, viewDate: viewDate()
     });
+    bodyLen = body.length;
     const res = await fetchRetry(COACH_URL() + '/chat', { method: 'POST', headers: coachHeaders(), body });
     if (res.status === 401) throw new Error('shared secret rejected by the worker');
     if (!res.ok) throw new Error('worker ' + res.status);
@@ -12831,8 +13091,17 @@ async function sendChat() {
     }
   } catch (err) {
     COACH_VERIFIED = false; COACH_LAST_ERR = explainFetchError(err);
-    CHAT.push({ role: 'assistant', day: todayKey(), err: true, content: "Couldn't reach the coach.\n\n" + COACH_LAST_ERR + "\n\nYour message is saved." });
-  } finally { typingOn(false); saveChat(); renderChat(); }
+    const ms = Date.now() - t0;
+    let why = '';
+    if (/failed to fetch|networkerror|load failed/i.test(String(err && err.message || err))) {
+      const probe = await probeWorker();
+      logCoachFail({ at: Date.now(), ms, kb: Math.round(bodyLen / 1024), hidden: wentHidden, online: navigator.onLine, probe, err: String(err && err.message || err).slice(0, 120) });
+      if (wentHidden) why = 'The app went into the background while the coach was thinking (' + Math.round(ms / 1000) + 's), and the phone cut the connection. Keep the app open until the reply arrives.';
+      else if (probe === 'ok') why = 'The worker is up, but it failed on this message after ' + Math.round(ms / 1000) + 's. That points at the worker, not your connection. Logged in Settings → Coach errors.';
+      else why = 'No connection to the worker right now (' + (navigator.onLine ? 'phone says online' : 'phone is offline') + '). Try again in a moment.';
+    } else logCoachFail({ at: Date.now(), ms, kb: Math.round(bodyLen / 1024), hidden: wentHidden, online: navigator.onLine, probe: '-', err: String(err && err.message || err).slice(0, 120) });
+    CHAT.push({ role: 'assistant', day: todayKey(), err: true, content: "Couldn't reach the coach.\n\n" + (why || COACH_LAST_ERR) + "\n\nYour message is saved." });
+  } finally { document.removeEventListener('visibilitychange', onVis); typingOn(false); saveChat(); renderChat(); }
 }
 /* A phone on patchy signal drops a request now and then, and he was having to resend by
    hand. One automatic retry after a short pause covers almost all of it. Safe to repeat:
