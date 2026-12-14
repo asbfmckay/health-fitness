@@ -1619,7 +1619,9 @@
   .pb-meta{font-size:12px;color:var(--text-dim);margin:7px 2px}
   .pb-meta select{font:600 12px var(--body-f);padding:2px 4px;border-radius:6px;border:1px solid var(--border-md);background:var(--bg-card)}
   .pb-grid-h,.pb-row{display:grid;grid-template-columns:minmax(0,1fr) 40px 50px 44px 44px 98px;gap:5px;align-items:center}
-  .pb-row.sup{box-shadow:inset 3px 0 0 var(--lime);padding-left:8px}
+  .pb-row.sup{box-shadow:inset 3px 0 0 var(--lime);padding-left:8px;position:relative}
+  .pb-row.sup-start{margin-top:18px} .pb-row.sup-end{margin-bottom:6px}
+  .pb-sup-lab{position:absolute;left:8px;top:-15px;font:700 10px var(--display);letter-spacing:.08em;text-transform:uppercase;color:var(--wb-bar-dark,#5e8a26)}
   .pb-acts button.on{background:var(--lime);border-color:var(--lime-dark);color:var(--green-deep)}
   .pb-grid-h{font:700 9.5px/1 var(--mono);letter-spacing:.06em;text-transform:uppercase;color:var(--text-dim);padding:4px 0}
   .pb-grid-h span:not(:first-child){text-align:center}
@@ -1657,6 +1659,10 @@
   .prog-hidden-row em{font-style:normal;font-size:11.5px;color:var(--text-dim);margin-left:4px}
   .lib-card{width:100%;max-width:560px;height:92vh;display:flex;flex-direction:column;
     background:var(--bg-card);border-radius:var(--r-lg) var(--r-lg) 0 0;box-shadow:var(--e3)}
+  /* 15 Dec: 92vh includes the space behind a phone's browser bars, so the bottom of the
+     list ran off screen. dvh is the visible height. On a wide screen it floats centred. */
+  .lib-card{height:92dvh;max-height:calc(100dvh - 12px)}
+  @media (min-width:700px){ .lib-sheet{align-items:center} .lib-card{height:min(86dvh,860px);border-radius:var(--r-lg)} }
   .lib-head{display:flex;align-items:center;gap:10px;padding:16px 16px 10px}
   .lib-title{flex:1;font-family:var(--display);font-size:17px;font-weight:800;color:var(--text-h)}
   .lib-count{font-family:var(--mono);font-size:11px;font-weight:700;color:var(--text-dim)}
@@ -1688,6 +1694,15 @@
   .lib-msg{padding:22px 4px;font-size:13px;color:var(--text-dim);line-height:1.5}
   .lib-more{width:100%;margin-top:12px}
   .lib-back{margin:4px 0 12px}
+  .pb-cx-img{display:flex;align-items:center;gap:10px;margin-bottom:10px}
+  .pb-cx-img img{width:96px;height:64px;object-fit:cover;border-radius:var(--r-sm,9px);background:var(--bg-soft)}
+  .lib-pickrow{display:flex;align-items:center;gap:8px;border-bottom:1px solid var(--border)}
+  .lib-pickrow .lib-row{border-bottom:0;flex:1;min-width:0}
+  .lib-add{flex:none;width:38px;height:34px;border-radius:var(--r-sm,9px);border:none;background:var(--lime);color:var(--navy,#1b2236);font:800 18px var(--display);cursor:pointer}
+  .lib-dtop{display:flex;align-items:center;justify-content:space-between;gap:10px}
+  .lib-dtop .lib-back{margin:4px 0 12px}
+  .lib-add-big{width:100%}
+  .lib-dtop .lib-add-big{width:auto;margin:4px 0 12px}
   .lib-hero{width:100%;border-radius:var(--r-md);background:var(--bg-soft)}
   .lib-detail h3{font-family:var(--display);font-size:18px;margin:12px 0 8px;color:var(--text-h)}
   .lib-chips{display:flex;flex-wrap:wrap;gap:5px;margin-bottom:12px}
@@ -5038,7 +5053,7 @@ function toggleSuperset(view, i) {
     // A group of one is not a group: drop the marker rather than leave it dangling.
     if (!list.some((x, k) => k !== i && x.sup === a.sup)) delete a.sup;
   } else {
-    const id = a.sup || b.sup || ('s' + Date.now().toString(36));
+    const id = a.sup || b.sup || ('s' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6));
     a.sup = id; b.sup = id;
   }
   saveSessionEx(view, list);
@@ -8488,7 +8503,24 @@ function userSessions() { return loadJSON('user-sessions', {}) || {}; }
 function customExercises() { return loadJSON('custom-exercises', {}) || {}; }
 const PB_MUSCLES = [['chest','Chest'],['back','Back'],['shoulders','Shoulders'],['arms','Arms'],['legs','Legs'],['core','Core'],['cardio','Cardio / full body']];
 const PB_EQUIP = [['dumbbell','Dumbbells'],['barbell','Barbell'],['body only','Bodyweight'],['kettlebells','Kettlebell'],['bands','Bands'],['machine','Machine / cable'],['other','Other']];
-function pbToggleCustom(i) { const s = PB.draft.sessions[i]; s._cx = !s._cx; renderPB(); if (s._cx) setTimeout(() => { const el = document.getElementById('pbcx-name-' + i); if (el) el.focus(); }, 30); }
+/* 15 Dec: a picture for his own exercise, picked in the form and saved under the same
+   IndexedDB key the exercise card uses ('exercise-image-' + key), so the card and the
+   runner show it with no other wiring. */
+const PB_CX_IMG = {};
+function pbCustomPhoto(i) {
+  const inp = document.createElement('input');
+  inp.type = 'file'; inp.accept = 'image/*';
+  inp.onchange = async () => {
+    const f = inp.files && inp.files[0];
+    if (!f || !f.type.startsWith('image/')) return;
+    PB_CX_IMG[i] = await downscaleImage(f, 900, 0.8);
+    const img = document.getElementById('pbcx-img-' + i), btn = document.getElementById('pbcx-imgbtn-' + i);
+    if (img) { img.src = PB_CX_IMG[i]; img.hidden = false; }
+    if (btn) btn.textContent = 'Change picture';
+  };
+  inp.click();
+}
+function pbToggleCustom(i) { const s = PB.draft.sessions[i]; s._cx = !s._cx; delete PB_CX_IMG[i]; renderPB(); if (s._cx) setTimeout(() => { const el = document.getElementById('pbcx-name-' + i); if (el) el.focus(); }, 30); }
 function pbCustomRow(key, c) {
   return { key, name: c.name, sets: 3, reps: '10', rest: 60, weight: exWeight(key) ?? '', eq: c.eq,
            tags: [{ c: c.mus, t: (PB_MUSCLES.find(m => m[0] === c.mus) || [, 'Other'])[1].toUpperCase().replace(' / FULL BODY', '') }],
@@ -8510,6 +8542,7 @@ function pbSaveCustom(i) {
   const c = { name, mus: v('pbcx-mus') || 'core', eq: v('pbcx-eq') || 'other',
               steps: v('pbcx-steps').split('\n').map(t => t.trim()).filter(Boolean).slice(0, 12) };
   all[key] = c; saveJSON('custom-exercises', all);
+  if (PB_CX_IMG[i]) { saveExerciseImage('exercise-image-' + key, PB_CX_IMG[i]).catch(() => {}); delete PB_CX_IMG[i]; }
   PB.draft.sessions[i].rows.push(pbCustomRow(key, c));
   PB.draft.sessions[i]._cx = false; renderPB();
 }
@@ -8527,6 +8560,9 @@ function pbCustomFormHTML(i) {
     +   PB_EQUIP.map(m => '<option value="' + m[0] + '">' + m[1] + '</option>').join('') + '</select></div></div>'
     + '<label class="mini-label">How to do it <span style="text-transform:none;letter-spacing:0">(optional, one step per line)</span></label>'
     + '<textarea class="pb-in" id="pbcx-steps-' + i + '" rows="3"></textarea>'
+    + '<label class="mini-label">Picture <span style="text-transform:none;letter-spacing:0">(optional)</span></label>'
+    + '<div class="pb-cx-img"><img id="pbcx-img-' + i + '" alt="" ' + (PB_CX_IMG[i] ? 'src="' + PB_CX_IMG[i] + '"' : 'hidden') + '>'
+    + '<button class="ghost-btn" id="pbcx-imgbtn-' + i + '" onclick="pbCustomPhoto(' + i + ')">' + (PB_CX_IMG[i] ? 'Change picture' : '+ Add picture') + '</button></div>'
     + '<div class="pb-cx-acts"><button class="ghost-btn" onclick="pbToggleCustom(' + i + ')">Cancel</button>'
     + '<button class="solid-btn" onclick="pbSaveCustom(' + i + ')">Add exercise</button></div></div>';
 }
@@ -8582,16 +8618,18 @@ function pbUniqueName(base, taken) {
    shape on save. "30s" in the reps box means a timed set. */
 function pbRowFromEx(e) {
   return { key: e.key, ex: e.ex || exLinks()[e.key] || null, name: e.name, sets: e.sets || 3,
-    reps: e.mode === 'time' ? ((e.secs && (e.secs[1] || e.secs[0])) || 30) + 's' : String(e.reps || '10'),
+    reps: e.mode === 'time' ? (e.secs && e.secs[1] && e.secs[1] !== e.secs[0] ? e.secs[0] + '-' + e.secs[1] : ((e.secs && (e.secs[1] || e.secs[0])) || 30)) + 's' : String(e.reps || '10'),
     rest: Array.isArray(e.rest) ? (e.rest[1] || e.rest[0]) : (Number(e.rest) || 60),
     weight: exWeight ? (exWeight(e.key) ?? '') : '', tags: e.tags || [], steps: e.steps || [], tip: e.tip || null, sup: e.sup || undefined, eq: e.eq || undefined };
 }
 function pbRowToEx(r) {
-  const timed = /^\s*\d+\s*s(ec)?\s*$/i.test(r.reps);
+  // "30s", "45 sec" or a range like "20-40s" = a timed set.
+  const tm = /^\s*(\d+)\s*(?:[-–]\s*(\d+))?\s*s(?:ec(?:s)?)?\s*$/i.exec(String(r.reps || ''));
+  const timed = !!tm;
   const out = { key: r.key, name: r.name, sets: Math.max(1, parseInt(r.sets, 10) || 1),
     mode: timed ? 'time' : 'reps', rest: [Number(r.rest) || 60, Number(r.rest) || 60],
     tags: r.tags || [], steps: r.steps || [] };
-  if (timed) { const s = parseInt(r.reps, 10) || 30; out.secs = [s, s]; } else out.reps = String(r.reps || '10');
+  if (timed) { const a = parseInt(tm[1], 10) || 30, b = tm[2] ? parseInt(tm[2], 10) : a; out.secs = [Math.min(a, b), Math.max(a, b)]; } else out.reps = String(r.reps || '10');
   if (r.tip) out.tip = r.tip;
   if (r.sup) out.sup = r.sup;
   if (r.ex) out.ex = r.ex;
@@ -8667,7 +8705,7 @@ function pbToggleSup(i, j) {
   const rows = PB.draft.sessions[i].rows, a = rows[j], b = rows[j + 1];
   if (!b) return;
   if (a.sup && b.sup === a.sup) { delete b.sup; if (!rows.some((x, k) => k !== j && x.sup === a.sup)) delete a.sup; }
-  else { const id = a.sup || b.sup || ('s' + Date.now().toString(36)); a.sup = id; b.sup = id; }
+  else { const id = a.sup || b.sup || ('s' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6)); a.sup = id; b.sup = id; }
   renderPB();
 }
 function pbDelRow(i, j) { PB.draft.sessions[i].rows.splice(j, 1); renderPB(); }
@@ -8718,10 +8756,11 @@ function renderPB() {
           + (s.kind === 'view'
               ? '<div class="pb-meta">' + s.rows.length + ' exercise' + (s.rows.length === 1 ? '' : 's') + (mins ? ' · ~' + mins + ' min' : '') + '</div>'
                 + (s.rows.length ? '<div class="pb-grid-h"><span>Exercise</span><span>Sets</span><span>Reps</span><span>Rest s</span><span>kg</span><span></span></div>' : '')
-                + s.rows.map((r, j) => '<div class="pb-row' + (r.sup ? ' sup' : '') + '">'
+                + s.rows.map((r, j) => '<div class="pb-row' + (r.sup ? ' sup' + ((s.rows[j - 1] || {}).sup !== r.sup ? ' sup-start' : '') + ((s.rows[j + 1] || {}).sup !== r.sup ? ' sup-end' : '') : '') + '">'
+                    + (r.sup && (s.rows[j - 1] || {}).sup !== r.sup ? '<span class="pb-sup-lab">Superset ' + (1 + new Set(s.rows.slice(0, j).map(x => x.sup).filter(Boolean)).size) + '</span>' : '')
                     + '<span class="pb-ex">' + esc(r.name) + '</span>'
                     + '<input class="pb-in sm" inputmode="numeric" value="' + esc(String(r.sets)) + '" oninput="pbSet(\'r.' + i + '.' + j + '.sets\',this.value)">'
-                    + '<input class="pb-in sm" value="' + esc(String(r.reps)) + '" oninput="pbSet(\'r.' + i + '.' + j + '.reps\',this.value)" title="10, 8–12, or 30s for a timed set">'
+                    + '<input class="pb-in sm" value="' + esc(String(r.reps)) + '" oninput="pbSet(\'r.' + i + '.' + j + '.reps\',this.value)" placeholder="10 / 30s" title="Reps: 10 or 8-12. Timed: 30s or 20-40s">'
                     + '<input class="pb-in sm" inputmode="numeric" value="' + esc(String(r.rest)) + '" oninput="pbSet(\'r.' + i + '.' + j + '.rest\',this.value)">'
                     + '<input class="pb-in sm" inputmode="decimal" placeholder="—" value="' + esc(String(r.weight ?? '')) + '" oninput="pbSet(\'r.' + i + '.' + j + '.weight\',this.value)">'
                     + '<span class="pb-acts"><button class="' + (r.sup && (s.rows[j + 1] || {}).sup === r.sup ? 'on' : '') + '" onclick="pbToggleSup(' + i + ',' + j + ')" aria-label="Superset with the next" title="Superset with the next">⛓</button><button onclick="pbMoveRow(' + i + ',' + j + ',-1)" aria-label="Up">↑</button><button onclick="pbMoveRow(' + i + ',' + j + ',1)" aria-label="Down">↓</button><button onclick="pbDelRow(' + i + ',' + j + ')" aria-label="Remove">×</button></span>'
@@ -8970,14 +9009,40 @@ function renderMuscleFilter() {
     + muscleList().map(m => '<option value="' + esc(m) + '">' + esc(m[0].toUpperCase() + m.slice(1)) + '</option>').join('');
   sel.dataset.filled = '1';
 }
+/* 15 Dec: search by words, in any order, forgiving plurals — "incline fly" finds
+   "Incline Dumbbell Flyes", "db press" finds dumbbell presses. Name words first, then
+   muscles and equipment. */
+const LIB_SYN = { db: 'dumbbell', dbs: 'dumbbell', bb: 'barbell', kb: 'kettlebell', ohp: 'overhead', abs: 'abdominal' };
+function libStem(w) {
+  w = String(w).toLowerCase().replace(/[^a-z0-9]/g, '');
+  w = LIB_SYN[w] || w;
+  if (w.length > 4 && /ies$/.test(w)) return w.slice(0, -3) + 'y';
+  if (w.length > 3 && /yes$/.test(w)) return w.slice(0, -2);
+  if (w.length > 4 && /(sses|xes|ches|shes)$/.test(w)) return w.slice(0, -2);
+  if (w.length > 3 && /s$/.test(w) && !/ss$/.test(w)) return w.slice(0, -1);
+  return w;
+}
+function libWords(str) { return String(str || '').split(/[^a-zA-Z0-9]+/).filter(Boolean).map(libStem); }
+function libScore(e, qw) {
+  if (!e._w) { e._w = libWords(e.name); e._x = libWords((e.pri || []).join(' ') + ' ' + (e.eq || '') + ' ' + (e.cat || '')); }
+  let score = 0;
+  for (const q of qw) {
+    const hit = ws => ws.some(w => w.startsWith(q) || (w.length >= 3 && q.startsWith(w)));
+    if (hit(e._w)) score += 2; else if (hit(e._x)) score += 1; else return 0;   // every word must match somewhere
+  }
+  return score;
+}
 function libFiltered() {
-  const q = LIB_Q.trim().toLowerCase();
-  return (EXDB || []).filter(e => {
-    if (LIB_ONLY_MINE && !haveEquipment(e.eq)) return false;
-    if (LIB_MUSCLE && (e.pri || []).indexOf(LIB_MUSCLE) < 0) return false;
-    if (q && e.name.toLowerCase().indexOf(q) < 0) return false;
-    return true;
+  const qw = libWords(LIB_Q);
+  const out = [];
+  (EXDB || []).forEach(e => {
+    if (LIB_ONLY_MINE && !haveEquipment(e.eq)) return;
+    if (LIB_MUSCLE && (e.pri || []).indexOf(LIB_MUSCLE) < 0) return;
+    const sc = qw.length ? libScore(e, qw) : 1;
+    if (sc) out.push({ e, sc });
   });
+  if (qw.length) out.sort((a, b) => b.sc - a.sc || a.e.name.length - b.e.name.length);
+  return out.map(x => x.e);
 }
 function renderLibrary() {
   const host = document.getElementById('lib-results');
@@ -8992,8 +9057,10 @@ function renderLibrary() {
   }
   // 876 rows of images would stall the sheet; show a page and let him narrow or load more.
   const shown = rows.slice(0, LIB_SHOW);
+  /* 15 Dec: when choosing an exercise, tapping the row opens it (picture, muscles, steps);
+     the + on the right adds it straight away. */
   host.innerHTML = shown.map(e =>
-    '<button class="lib-row" onclick="pickExercise(\'' + esc(e.id) + '\')">'
+    '<div class="lib-pickrow"><button class="lib-row" onclick="' + (LIB_PICK ? 'viewExercise' : 'pickExercise') + '(\'' + esc(e.id) + '\')">'
     + (e.img ? '<img class="lib-thumb" loading="lazy" src="' + exImg(e.id) + '" alt="">'
              : '<span class="lib-thumb lib-thumb-none"></span>')
     + '<span class="lib-info">'
@@ -9001,7 +9068,9 @@ function renderLibrary() {
     +   '<span class="lib-meta">' + esc((e.pri || []).join(', ') || e.cat || '')
     +     (e.eq ? ' &middot; ' + esc(e.eq) : '')
     +     (haveEquipment(e.eq) ? '' : ' <b class="lib-need">need kit</b>') + '</span>'
-    + '</span></button>').join('')
+    + '</span></button>'
+    + (LIB_PICK ? '<button class="lib-add" onclick="pickExercise(\'' + esc(e.id) + '\')" aria-label="Add ' + esc(e.name) + '">+</button>' : '')
+    + '</div>').join('')
     + (rows.length > shown.length
         ? '<button class="ghost-btn lib-more" onclick="libMore()">Show more ('
           + (rows.length - shown.length) + ' left)</button>' : '');
@@ -9022,9 +9091,18 @@ function pickExercise(id) {
   if (LIB_PICK) { const fn = LIB_PICK; closeLibrary(); fn(e); return; }
   showExerciseDetail(e);
 }
+let LIB_SCROLL = 0;
+function viewExercise(id) {
+  const e = exById(id); if (!e) return;
+  LIB_SCROLL = document.getElementById('lib-results').scrollTop;
+  showExerciseDetail(e);
+  document.getElementById('lib-results').scrollTop = 0;
+}
+function libBack() { renderLibrary(); document.getElementById('lib-results').scrollTop = LIB_SCROLL; }
 function showExerciseDetail(e) {
   const host = document.getElementById('lib-results');
-  host.innerHTML = '<button class="ghost-btn lib-back" onclick="renderLibrary()">&lsaquo; Back to the list</button>'
+  const add = LIB_PICK ? '<button class="solid-btn lib-add-big" onclick="pickExercise(\'' + esc(e.id) + '\')">Add this exercise</button>' : '';
+  host.innerHTML = '<div class="lib-dtop"><button class="ghost-btn lib-back" onclick="libBack()">&lsaquo; Back to the list</button>' + add + '</div>'
     + '<div class="lib-detail">'
     + (e.img ? '<img class="lib-hero" src="' + exImg(e.id) + '" alt="">' : '')
     + '<h3>' + esc(e.name) + '</h3>'
@@ -9037,6 +9115,7 @@ function showExerciseDetail(e) {
     + (e.steps && e.steps.length
         ? '<ol class="lib-steps">' + e.steps.map(t => '<li>' + esc(t) + '</li>').join('') + '</ol>'
         : '<p class="lib-msg">No instructions recorded for this one.</p>')
+    + (add ? '<div style="margin-top:14px">' + add + '</div>' : '')
     + '</div>';
 }
 
