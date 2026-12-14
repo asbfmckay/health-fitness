@@ -1416,6 +1416,13 @@
   .recent-add span{font-size:11.5px}
   .recent-add.sm{min-width:30px;height:28px;font-size:15px;background:var(--bg-soft);border:1px solid var(--border)}
   .recent-items{padding:0 12px 8px 27px}
+  .cal-earned{margin-top:8px;font-size:12.5px;color:var(--text-dim)}
+  .cal-earned b{color:var(--wb-bar-dark,#5e8a26)}
+  .recent-search{padding:8px 12px 6px 15px}
+  .recent-search input{width:100%;box-sizing:border-box;height:40px;padding:0 12px;border-radius:var(--r-sm,9px);border:1px solid var(--border-md);background:#fff;font:500 14px var(--body-f);color:var(--text-h)}
+  .recent-search input:focus{outline:none;border-color:var(--text-dim)}
+  .rs-res .recent-item.solo:first-child{border-top:0}
+  .rs-none{padding:6px 15px 10px;font-size:12.5px;color:var(--text-dim)}
   .recent-sub{font:600 10.5px/1 var(--body-f);letter-spacing:.08em;text-transform:uppercase;color:var(--text-dim);
     padding:12px 15px 6px;border-top:1px solid var(--border)}
   .recent-item.solo{padding:7px 12px 7px 15px;border-top:1px solid var(--border)}
@@ -2032,6 +2039,10 @@
   .sc-d.now span{color:var(--text-h)}
   .sc-d i{width:30px;height:30px;border-radius:50%;display:flex;align-items:center;justify-content:center;font:800 14px/1 var(--display);font-style:normal;color:#fff;box-sizing:border-box}
   .sc-d i.ok{background:var(--wb-bar,#7aab3a)} .sc-d i.over{background:var(--c-kcalIn,#e2665c)}
+  .sc-d i.mid{background:#e0a526}
+  .sc-t.mid{background:#fdf0d5} .sc-t.mid b{color:#a16207}
+  .sc-def{display:block;margin-top:4px;font-weight:700;color:inherit}
+  .sc-t.good .sc-def{color:var(--wb-bar-dark,#5e8a26)} .sc-t.bad .sc-def{color:#c2410c} .sc-t.mid .sc-def{color:#a16207}
   .sc-d i.empty{background:var(--bg-soft);border:1.5px solid var(--border-md)}
   .sc-d i.future{border:1.5px dashed var(--border-md)}
   .sc-d i.skip{background:var(--bg-soft);color:var(--text-dim)}
@@ -3333,6 +3344,7 @@
       <div class="cal-left"><b id="cal-left">1,800</b> <span id="cal-left-word">left</span></div>
     </div>
     <div class="bar"><div class="bar-fill" id="cal-bar"></div></div>
+    <div class="cal-earned" id="cal-earned" hidden></div>
   </div>
 
   <!-- The three that matter, in the order MyFitnessPal uses so the eye knows where to go -->
@@ -9062,8 +9074,21 @@ function renderFood() {
     : new Date(date + 'T00:00:00').toLocaleDateString('en-AU',
         { weekday: 'short', day: 'numeric', month: 'short' });
 
-  const goal = t.kcalIn || 0;
+  /* 15 Dec: the day's own budget (1,800 weekdays / 2,400 Sat–Sun) plus half of what today's
+     workouts burned. Half, because burn estimates run high. */
+  const dow = new Date(date + 'T12:00:00').getDay();
+  const base = ((dow === 0 || dow === 6) ? t.kcalWeekend : t.kcalWeekday) || t.kcalIn || 0;
+  let earned = 0, earnedFrom = '';
+  if (date <= todayKey()) try {
+    const td = dayTDEE(date);
+    earned = Math.round(td.eat / 2 / 10) * 10;
+    earnedFrom = td.acts.map(a => a.label || a.title || a.type || a.kind).filter(Boolean).slice(0, 2).join(', ');
+  } catch (e) {}
+  const goal = base + earned;
   const left = goal - eaten;
+  const ce = document.getElementById('cal-earned');
+  if (ce) { ce.hidden = !(earned > 0);
+    ce.innerHTML = earned > 0 ? '<b>+' + nf(earned) + ' earned today</b> · half of ' + nf(earned * 2) + ' cal burned' + (earnedFrom ? ' (' + esc(String(earnedFrom)) + ')' : '') + ' · ' + nf(base) + ' plan + ' + nf(earned) : ''; }
   const set = (id, v) => { const el = document.getElementById(id); if (el) el.textContent = v; };
   set('cal-eaten', nf(eaten)); set('cal-goal', nf(goal));
   set('cal-left', nf(Math.abs(left)));
@@ -10167,6 +10192,9 @@ function recentSlotHTML(date, slot) {
       });
     }
     const items = [...seen.values()].slice(0, 12);
+    // 15 Dec: search every meal logged in the last year, any slot; results replace nothing above.
+    html += '<div class="recent-search"><input type="search" placeholder="Search everything you have logged…" autocomplete="off" data-lpignore="true" data-form-type="other"'
+      + ' oninput="searchRecent(this,' + q(date) + ',' + q(slot.key) + ')"></div><div class="rs-res" id="rs-res-' + slot.key + '"></div>';
     html += '<div class="recent-sub">Items</div>' + items.map(it =>
       '<div class="recent-item solo"><span>' + esc(it.r.name)
       + (it.r.qty ? ' <span class="meal-again-sub">' + esc(it.r.qty) + '</span>' : '')
@@ -10196,6 +10224,45 @@ function recentSlotHTML(date, slot) {
     }).join('');
   }
   return html + '</div>';
+}
+let RS_INDEX = null;
+function mealHistoryIndex() {
+  if (RS_INDEX && Date.now() - RS_INDEX.at < 60000) return RS_INDEX.list;
+  const seen = new Map();
+  for (let back = 0; back < 365; back++) {
+    const dt = new Date(); dt.setDate(dt.getDate() - back);
+    const iso = isoOf(dt);
+    getMeals(iso).forEach(m => {
+      if (!m || !m.name || m.drink) return;
+      const k = m.name.trim().toLowerCase() + '|' + String(m.qty || '').trim().toLowerCase();
+      const hit = seen.get(k);
+      if (hit) hit.n++; else seen.set(k, { m, date: iso, n: 1 });      // newest copy kept
+    });
+  }
+  RS_INDEX = { at: Date.now(), list: [...seen.values()] };
+  return RS_INDEX.list;
+}
+function searchRecent(inp, date, slot) {
+  const el = document.getElementById('rs-res-' + slot); if (!el) return;
+  const words = inp.value.trim().toLowerCase().split(/\s+/).filter(Boolean);
+  if (!words.length) { el.innerHTML = ''; return; }
+  const q = s => "'" + s + "'";
+  const list = mealHistoryIndex().filter(x => { const t = (x.m.name + ' ' + (x.m.qty || '')).toLowerCase(); return words.every(w => t.includes(w)); })
+    .sort((a, b) => (b.m.slot === slot) - (a.m.slot === slot) || (a.date < b.date ? 1 : -1)).slice(0, 15);
+  el.innerHTML = '<div class="recent-sub">Found</div>' + (list.length ? list.map(x =>
+    '<div class="recent-item solo"><span>' + esc(x.m.name)
+    + (x.m.qty ? ' <span class="meal-again-sub">' + esc(x.m.qty) + '</span>' : '')
+    + ' <span class="recent-kcal">' + nf(Math.round(x.m.kcal || 0)) + ' cal · '
+    + new Date(x.date + 'T00:00:00').toLocaleDateString('en-AU', { day: 'numeric', month: 'short' }) + (x.n > 1 ? ' · ' + x.n + '×' : '') + '</span></span>'
+    + '<button class="recent-add sm" onclick="addMealFrom(' + q(date) + ',' + q(slot) + ',' + q(x.date) + ',' + q(x.m.id) + ')" aria-label="Add">+</button></div>'
+  ).join('') : '<div class="rs-none">Nothing in the last year matches.</div>');
+}
+function addMealFrom(date, slot, fromDate, itemId) {
+  const r = getMeals(fromDate).find(m => m.id === itemId); if (!r) return;
+  const copy = Object.assign({}, r); delete copy.id; delete copy.revised; copy.at = Date.now(); copy.slot = slot; copy.update = false;
+  addMeal(date, copy); RS_INDEX = null;
+  renderFood(); refreshAllViews();
+  if (typeof toast === 'function') toast('Added ' + r.name + ' to ' + slotName(slot));
 }
 function toggleRecent(slot) { RECENT_OPEN[slot] = !RECENT_OPEN[slot]; renderMealSlots(foodDate()); }
 function toggleRecentDay(k) { RECENT_DAY_OPEN[k] = !RECENT_DAY_OPEN[k]; renderMealSlots(foodDate()); }
@@ -10665,6 +10732,10 @@ function renderWeekBudget() {
   if (!use.length) use = b.days.filter(d => d.today && d.eaten);
   const avg = f => use.length ? use.reduce((a, d) => a + f(d), 0) / use.length : null;
   const calAvg = avg(d => d.eaten), calTgt = avg(d => d.base);
+  // 15 Dec: colour comes from the deficit (what moves the scale), not from going over 1,800.
+  const defAvg = avg(d => d.tdee.total - d.eaten);
+  const needDay = b.goal && b.goal.need > 0 ? Math.round(b.goal.need * 7700 / 7 / 10) * 10 : 850;
+  const defClass = v => v == null ? null : v >= needDay ? 'good' : v >= 500 ? 'mid' : 'bad';
   const protOf = d => Number((getFitnessData(d.iso) || {}).protein) || 0;
   const protAvg = avg(protOf), protTgt = Number(T.protein) || 158;
 
@@ -10686,20 +10757,23 @@ function renderWeekBudget() {
   /* Four tiles, each green or red. Thresholds: scale at or ahead of goal pace; calories within
      50 of the average target; protein at 90%+ of target; movement = workouts due so far done
      AND steps at 85%+ of target. Grey when there is nothing to judge yet. */
-  const tile = (lab, big, sub, ok) => '<div class="sc-t ' + (ok == null ? '' : ok ? 'good' : 'bad') + '"><span class="sc-l">' + lab + '</span><b>' + big + '</b><span class="sc-s">' + sub + '</span></div>';
+  const tile = (lab, big, sub, ok) => '<div class="sc-t ' + (ok == null ? '' : ok === 'mid' ? 'mid' : ok ? 'good' : 'bad') + '"><span class="sc-l">' + lab + '</span><b>' + big + '</b><span class="sc-s">' + sub + '</span></div>';
   const scaleOk = scaleKg == null || needSoFar == null ? null : scaleKg >= needSoFar - 0.05;
-  const calOk = calAvg == null ? null : calAvg <= calTgt + 50;
+  const dc = defClass(defAvg);
+  const calOk = dc == null ? null : dc === 'good' ? true : dc === 'mid' ? 'mid' : false;
+  const defLine = defAvg == null ? '' : '<span class="sc-def">' + (defAvg >= 0 ? 'Eating ' + fmt(defAvg) + ' under what you burn' : 'Eating ' + fmt(-defAvg) + ' over what you burn')
+    + ' · goal needs ' + fmt(needDay) + '+</span>';
   const protOk = protAvg == null ? null : protAvg >= protTgt * 0.9;
   const moveOk = (woDue === 0 && stepAvg == null) ? null : (woDone >= woDue && (stepAvg == null || stepAvg >= stepTgt * 0.85));
   const scaleTxt = scaleKg == null ? '—' : (Math.abs(scaleKg) < 0.05 ? '0.0' : (scaleKg > 0 ? '−' : '+') + Math.abs(scaleKg).toFixed(1)) + ' kg';
   const tiles = tile('Scale', scaleTxt, act.base ? 'since ' + new Date(act.base.date + 'T12:00:00').toLocaleDateString('en-AU', { weekday: 'short' })
         + (need != null ? ' · need −' + needSoFar.toFixed(1) : '') : 'no weigh-in yet', scaleOk)
-    + tile('Calories', calAvg == null ? '—' : fmt(calAvg), 'avg · target ' + (calTgt ? fmt(calTgt) : '—'), calOk)
+    + tile('Calories', calAvg == null ? '—' : fmt(calAvg), 'avg eaten · plan ' + (calTgt ? fmt(calTgt) : '—') + defLine, calOk)
     + tile('Protein', protAvg == null ? '—' : fmt(protAvg) + ' g', 'avg · target ' + fmt(protTgt) + ' g', protOk)
     + tile('Movement', woDone + (woPlanned ? ' / ' + woPlanned : '') + ' <small>workouts</small>',
            (stepAvg == null ? 'no steps yet' : fmt(stepAvg) + ' steps avg') + ' / ' + (stepTgt / 1000) + 'k', moveOk);
   const judged = [scaleOk, calOk, protOk, moveOk].filter(x => x != null);
-  const hits = judged.filter(Boolean).length;
+  const hits = judged.filter(x => x === true).length;
   const status = judged.length ? '<span class="wb-badge ' + (hits === judged.length ? 'up' : hits >= judged.length / 2 ? 'mid' : 'dn') + '">'
     + hits + ' of ' + judged.length + ' on target</span>' : '';
 
@@ -10710,8 +10784,12 @@ function renderWeekBudget() {
     if (d.untracked) { cls = 'skip'; mark = '–'; }
     else if (!d.past && !d.today) cls = 'future';
     else if (!d.eaten) cls = d.today ? 'future' : 'empty';
-    else if (d.eaten > d.base + 50) { cls = 'over'; mark = '+'; }
-    else { cls = 'ok'; mark = '✓'; }
+    else {                                       // 15 Dec: by deficit, same rule as the tile
+      const dcl = defClass(d.tdee.total - d.eaten);
+      if (dcl === 'good') { cls = 'ok'; mark = '✓'; }
+      else if (dcl === 'mid') { cls = 'mid'; mark = '✓'; }
+      else { cls = 'over'; mark = '!'; }
+    }
     return '<div class="sc-d' + (d.today ? ' now' : '') + (SC_SEL === d.iso ? ' sel' : '') + '" onclick="selScDay(\'' + d.iso + '\')"><i class="' + cls + '">' + mark + '</i><span>' + L[i] + '</span></div>';
   }).join('');
 
@@ -10722,7 +10800,7 @@ function renderWeekBudget() {
     + '<div class="sc-grid">' + tiles + '</div>'
     + '<div class="sc-days">' + dots + '</div>'
     + scPopHTML(b)
-    + '<div class="sc-key">✓ on target · + over · – skipped · tap a day to skip it</div>'
+    + '<div class="sc-key">green on pace · amber slower · red under 500 · – skipped · tap a day</div>'
     + tip
     + '<button class="wbr-more" onclick="toggleTwOpen()">Details ' + (TW_OPEN ? '▴' : '▾') + '</button>'
     + (TW_OPEN ? wbDaysHTML(b) : '');
