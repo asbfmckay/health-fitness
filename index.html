@@ -7733,6 +7733,7 @@ async function bootApp() {
   initTrackers();
   scheduleGroupTagging(6000);       // fills in serves for anything logged without the coach
   try { migrateRecipesToBook(); } catch (e) {}
+  try { migrateMealSlots(); } catch (e) { console.warn('slots', e); }
 }
 
 /* ══════════════════════════════════════════════════════
@@ -10065,7 +10066,7 @@ function addDrink(id) {
   renderFood(); refreshAllViews();
 }
 function removeDrink(id) {
-  const rows = drinkRows(foodDate()).filter(m => m.drink === id);
+  const rows = drinkRows(foodDate()).filter(m => m.drink === id && DRINKS.some(dk => dk.id === id && dk.name === m.name));
   if (!rows.length) return;
   removeMeal(foodDate(), rows[rows.length - 1].id);
   renderFood(); refreshAllViews();
@@ -10075,7 +10076,12 @@ function drinksCardHTML(date) {
   const water = rows.filter(m => m.drink === 'water').reduce((a, m) => a + (Number(m.ml) || 0), 0);
   const pct = Math.min(100, water / WATER_TARGET_ML * 100);
   const kcal = rows.reduce((a, m) => a + (Number(m.kcal) || 0), 0);
-  const others = rows.filter(m => !m.drink);          // anything the coach logged in its own words
+  /* 15 Dec: a row only counts as a preset tap when it IS the preset (same id and name).
+     Anything else — the coach's "Long black", "Water 600ml", a drink tagged with an id that
+     has no button, food search into Drinks — is listed by name below the buttons. Before,
+     a row with any drink tag was hidden unless it matched a button. */
+  const isTap = m => DRINKS.some(dk => dk.id === m.drink && m.name === dk.name);
+  const others = rows.filter(m => !isTap(m));
   return '<div class="meal-card drinks-card">'
     + '<div class="meal-head"><div class="meal-title">Drinks</div>'
     +   (kcal ? '<div class="meal-kcal">' + nf(Math.round(kcal)) + ' cal</div>' : '') + '</div>'
@@ -10083,7 +10089,7 @@ function drinksCardHTML(date) {
     +   ' <em>/ ' + (WATER_TARGET_ML / 1000).toFixed(1) + ' L</em></b></div>'
     +   '<div class="water-track"><i style="width:' + pct.toFixed(1) + '%"></i></div></div>'
     + DRINKS.map(dk => {
-        const n = rows.filter(m => m.drink === dk.id).length;
+        const n = rows.filter(m => m.drink === dk.id && isTap(m)).length;
         return '<div class="drink-row">'
           + '<div class="drink-main"><div class="drink-name">' + esc(dk.name) + '</div>'
           +   '<div class="drink-sub">' + esc(dk.qty) + (dk.kcal ? ' · ' + dk.kcal + ' cal' : '') + '</div></div>'
@@ -10197,10 +10203,31 @@ function sameMeal(a, bName, bSlot) {
   return a.slot === bSlot
     && a.name.trim().toLowerCase() === String(bName || '').trim().toLowerCase();
 }
+/* 15 Dec: a slot the Food tab does not draw ("Drinks", "drink", "beverages", "morning tea")
+   left the item counted in the totals but shown nowhere. Every slot is folded onto one of
+   the six it draws. */
+function normSlot(v) {
+  const t = String(v || '').trim().toLowerCase();
+  if (MEAL_SLOTS.some(x => x.key === t)) return t;
+  if (/drink|bever|coffee|water|alcohol/.test(t)) return 'drinks';
+  if (/break/.test(t)) return 'breakfast';
+  if (/lunch/.test(t)) return 'lunch';
+  if (/dinner|tea$|supper/.test(t) && !/morning|afternoon/.test(t)) return 'dinner';
+  return 'snacks';
+}
+function migrateMealSlots() {
+  getFitnessLogDates().forEach(date => {
+    const d = getFitnessData(date); if (!d || !Array.isArray(d.meals)) return;
+    let changed = false;
+    const meals = d.meals.map(m => { if (!m) return m; const s2 = m.drink ? 'drinks' : normSlot(m.slot);
+      if (s2 !== m.slot) { changed = true; return Object.assign({}, m, { slot: s2 }); } return m; });
+    if (changed) { d.meals = meals; saveFitnessDataForDate(date, d); }
+  });
+}
 function addMeal(date, entry) {
   const d = getFitnessData(date) || {};
   const list = Array.isArray(d.meals) ? d.meals.slice() : [];
-  const slot = entry.slot || 'snacks';
+  const slot = entry.drink ? 'drinks' : normSlot(entry.slot);
   const name = String(entry.name || 'Food').trim();
 
   // An explicit id wins; otherwise match on slot + name.
