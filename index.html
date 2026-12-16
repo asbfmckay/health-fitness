@@ -1443,7 +1443,7 @@
   .meal-sheet{position:fixed;inset:0;z-index:60;background:rgba(23,27,46,.55);
     display:flex;align-items:flex-end;justify-content:center}
   .meal-sheet[hidden]{display:none}
-  .sum-wts{margin-top:4px;padding:0;border:0;background:none;font:700 12.5px var(--display);color:var(--wb-bar-dark,#5e8a26);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
+  .sum-wts{margin:0;padding:0;border:0;background:none;font:700 12.5px var(--display);color:var(--wb-bar-dark,#5e8a26);cursor:pointer;text-decoration:underline;text-underline-offset:3px}
   .pw-sub{font-size:13px;color:var(--text-dim);margin:-8px 0 12px}
   .pw-row{display:flex;align-items:center;gap:10px;padding:11px 0;border-top:1px solid var(--border)}
   .pw-row:first-of-type{border-top:0}
@@ -6743,8 +6743,10 @@ function renderPlan(o) {
       out.push('<div class="sum-row' + (date === today ? ' is-today' : '') + (r.done ? ' is-done' : '') + '">'
         + '<div class="sum-day">' + short(date) + '</div>'
         + '<div class="sum-what"><span class="sum-name">' + esc(r.type) + '</span>' + amt
-        + (r.watch ? '<div class="sum-watch">' + watchLine(r.watch, date) + '</div>' : '')
-        + (strengthLog().some(e => e.date === date) ? '<button class="sum-wts" onclick="openPastWorkout(\'' + date + '\')">See weights</button>' : '')
+        + (() => {   // 17 Dec: "Weights" sits on the watch line so a row stays two lines
+            const wts = strengthLog().some(e => e.date === date) ? '<button class="sum-wts" onclick="openPastWorkout(\'' + date + '\')">Weights</button>' : '';
+            return r.watch ? '<div class="sum-watch">' + watchLine(r.watch, date) + (wts ? ' · ' + wts : '') + '</div>' : (wts ? '<div class="sum-watch">' + wts + '</div>' : '');
+          })()
         + '</div>'
         + (plan.committed ? '<button class="plan-tick' + (r.done ? ' done' : '') + '" onclick="togglePlanDone(\'' + date + '\')" aria-label="Mark done">'
             + '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"><path d="M4 12.5l5.2 5.2L20 7"/></svg></button>' : '')
