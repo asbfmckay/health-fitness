@@ -13229,48 +13229,9 @@ function salvageBlocks(reply) {
   return { reply: out.trim(), patch: patch };
 }
 
-async function sendChat() {
-  const ta = document.getElementById('chat-in');
-  const text = ta.value.trim();
-  if (!text && !SHOTS.length) return;
-  /* 11 Dec: "progress photo" + photos → filed in Progress → Photos, NOT sent to the AI and
-     not kept in the chat (the chat history goes to the coach and sits on the phone). */
-  if (SHOTS.length && /\bprogress (photo|pic|picture|shot)s?\b/i.test(text)) {
-    const shots = SHOTS.slice();
-    SHOTS = []; renderShots(); ta.value = ''; ta.style.height = '';
-    CHAT.push({ role: 'user', day: todayKey(), at: Date.now(), content: text + ' (' + shots.length + ' photo' + (shots.length > 1 ? 's' : '') + ')' });
-    const note = { role: 'assistant', day: todayKey(), system: true, content: 'Saving progress photos…' };
-    CHAT.push(note); saveChat(); renderChat();
-    try { const n = await savePhotos(shots, todayKey());
-      note.content = '✓ Saved ' + n + ' progress photo' + (n === 1 ? '' : 's') + ' to Progress (bottom of the page) → Progress photos (not sent to the coach)'; }
-    catch (e) { note.content = '⚠ Could not save the photos — ' + (e.message || e); note.warn = true; }
-    saveChat(); renderChat();
-    return;
-  }
-  const images = SHOTS.slice();
-  CHAT.push({ role: 'user', day: todayKey(), at: Date.now(), content: text || '(photo)', images });
-  SHOTS = []; renderShots(); ta.value = ''; ta.style.height = ''; ta.style.overflowY = 'hidden';
-  if (window.chatComposeMode) chatComposeMode();
-  saveChat(); renderChat();
-  if (!COACH_READY()) return;   // draft kept; the OFFLINE chip explains why nothing came back
-  const due = reviewDue();
-  typingOn(true);
-  // 14 Dec: measure every failure instead of guessing — how long it ran, how big the
-  // request was, whether the app went to the background, and whether the worker answers.
-  const t0 = Date.now(); let wentHidden = false, bodyLen = 0;
-  const onVis = () => { if (document.visibilityState === 'hidden') wentHidden = true; };
-  document.addEventListener('visibilitychange', onVis);
-  try {
-    const body = JSON.stringify({
-      messages: chatForApi(CHAT.slice(-40)),
-      state: coachState(), images, viewDate: viewDate()
-    });
-    bodyLen = body.length;
-    const res = await fetchRetry(COACH_URL() + '/chat', { method: 'POST', headers: coachHeaders(), body });
-    if (res.status === 401) throw new Error('shared secret rejected by the worker');
-    if (!res.ok) throw new Error('worker ' + res.status);
-    COACH_VERIFIED = true; COACH_LAST_ERR = '';
-    const j = await res.json();
+/* 17 Dec: everything done with a coach reply, shared by a live reply and one collected
+   after the phone dropped the connection (checkPendingReply). */
+async function applyCoachReply(j, text, due) {
     // A reply came back with a review outstanding, so that day has now had its wrap.
     if (due) saveJSON('last-review', due);
     // Catch anything the worker left behind before the reply is shown or stored.
@@ -13322,6 +13283,82 @@ async function sendChat() {
         content: applied.length ? '✓ Logged — ' + applied.join('; ')
                                 : '⚠ The coach sent an update but nothing changed. Target day: ' + patchDays(j.patch) });
     }
+}
+let PENDING_BUSY = false;
+async function checkPendingReply() {
+  const p = loadJSON('coach-pending', null);
+  if (!p || !p.rid || PENDING_BUSY || !COACH_READY()) return;
+  if (document.visibilityState === 'hidden') return;
+  PENDING_BUSY = true;
+  const msgIdx = () => CHAT.findIndex(m => m.pendingRid === p.rid);
+  try {
+    const r = await fetch(COACH_URL() + '/chat/result?rid=' + encodeURIComponent(p.rid), { headers: coachHeaders(), cache: 'no-store' });
+    const j = r.ok ? await r.json() : null;
+    if (j && j.ready && j.result) {
+      saveJSON('coach-pending', null);
+      const k = msgIdx(); if (k >= 0) CHAT.splice(k, 1);
+      COACH_VERIFIED = true; COACH_LAST_ERR = '';
+      await applyCoachReply(j.result, p.text || '', p.due);
+      saveChat(); renderChat();
+      return;
+    }
+    if (Date.now() - p.at > 6 * 60000) {           // the worker gave up or was stopped
+      saveJSON('coach-pending', null);
+      const k = msgIdx();
+      if (k >= 0) { CHAT[k].content = "That reply didn't come back. Your message is saved — send it again."; delete CHAT[k].pendingRid; }
+      saveChat(); renderChat();
+      return;
+    }
+    setTimeout(checkPendingReply, 6000);
+  } catch (e) { setTimeout(checkPendingReply, 8000); }
+  finally { PENDING_BUSY = false; }
+}
+document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible') setTimeout(checkPendingReply, 800); });
+setTimeout(() => { try { checkPendingReply(); } catch (e) {} }, 3000);
+async function sendChat() {
+  const ta = document.getElementById('chat-in');
+  const text = ta.value.trim();
+  if (!text && !SHOTS.length) return;
+  /* 11 Dec: "progress photo" + photos → filed in Progress → Photos, NOT sent to the AI and
+     not kept in the chat (the chat history goes to the coach and sits on the phone). */
+  if (SHOTS.length && /\bprogress (photo|pic|picture|shot)s?\b/i.test(text)) {
+    const shots = SHOTS.slice();
+    SHOTS = []; renderShots(); ta.value = ''; ta.style.height = '';
+    CHAT.push({ role: 'user', day: todayKey(), at: Date.now(), content: text + ' (' + shots.length + ' photo' + (shots.length > 1 ? 's' : '') + ')' });
+    const note = { role: 'assistant', day: todayKey(), system: true, content: 'Saving progress photos…' };
+    CHAT.push(note); saveChat(); renderChat();
+    try { const n = await savePhotos(shots, todayKey());
+      note.content = '✓ Saved ' + n + ' progress photo' + (n === 1 ? '' : 's') + ' to Progress (bottom of the page) → Progress photos (not sent to the coach)'; }
+    catch (e) { note.content = '⚠ Could not save the photos — ' + (e.message || e); note.warn = true; }
+    saveChat(); renderChat();
+    return;
+  }
+  const images = SHOTS.slice();
+  CHAT.push({ role: 'user', day: todayKey(), at: Date.now(), content: text || '(photo)', images });
+  SHOTS = []; renderShots(); ta.value = ''; ta.style.height = ''; ta.style.overflowY = 'hidden';
+  if (window.chatComposeMode) chatComposeMode();
+  saveChat(); renderChat();
+  if (!COACH_READY()) return;   // draft kept; the OFFLINE chip explains why nothing came back
+  const due = reviewDue();
+  typingOn(true);
+  // 14 Dec: measure every failure instead of guessing — how long it ran, how big the
+  // request was, whether the app went to the background, and whether the worker answers.
+  const t0 = Date.now(); let wentHidden = false, bodyLen = 0;
+  const rid = 'r' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8);
+  const onVis = () => { if (document.visibilityState === 'hidden') wentHidden = true; };
+  document.addEventListener('visibilitychange', onVis);
+  try {
+    const body = JSON.stringify({
+      messages: chatForApi(CHAT.slice(-40)),
+      state: coachState(), images, viewDate: viewDate(), rid, effort: due ? 'medium' : 'low'
+    });
+    bodyLen = body.length;
+    const res = await fetchRetry(COACH_URL() + '/chat', { method: 'POST', headers: coachHeaders(), body });
+    if (res.status === 401) throw new Error('shared secret rejected by the worker');
+    if (!res.ok) throw new Error('worker ' + res.status);
+    COACH_VERIFIED = true; COACH_LAST_ERR = '';
+    const j = await res.json();
+    await applyCoachReply(j, text, due);
   } catch (err) {
     COACH_VERIFIED = false; COACH_LAST_ERR = explainFetchError(err);
     const ms = Date.now() - t0;
@@ -13333,6 +13370,14 @@ async function sendChat() {
       else if (probe === 'ok') why = 'The worker is up, but it failed on this message after ' + Math.round(ms / 1000) + 's. That points at the worker, not your connection. Logged in Settings → Coach errors.';
       else why = 'No connection to the worker right now (' + (navigator.onLine ? 'phone says online' : 'phone is offline') + '). Try again in a moment.';
     } else logCoachFail({ at: Date.now(), ms, kb: Math.round(bodyLen / 1024), hidden: wentHidden, online: navigator.onLine, probe: '-', err: String(err && err.message || err).slice(0, 120) });
+    const dropped = /failed to fetch|networkerror|load failed|timed out/i.test(String(err && err.message || err));
+    if (dropped) {
+      // 17 Dec: the worker keeps going and saves the reply; collect it when we can.
+      saveJSON('coach-pending', { rid, text, due, at: Date.now() });
+      CHAT.push({ role: 'assistant', day: todayKey(), err: true, pendingRid: rid,
+        content: 'The connection dropped while the coach was answering. Its reply will appear here in a moment.' });
+      setTimeout(checkPendingReply, 4000);
+    } else
     CHAT.push({ role: 'assistant', day: todayKey(), err: true, content: "Couldn't reach the coach.\n\n" + (why || COACH_LAST_ERR) + "\n\nYour message is saved." });
   } finally { document.removeEventListener('visibilitychange', onVis); typingOn(false); saveChat(); renderChat(); }
 }
